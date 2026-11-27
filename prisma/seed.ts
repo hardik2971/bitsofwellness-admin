@@ -8,6 +8,8 @@ import bcrypt from "bcryptjs"
 import fs from "node:fs"
 import path from "node:path"
 
+import { herbalifeBannerImage, herbalifeProducts } from "./herbalife-products"
+
 const prisma = new PrismaClient()
 
 const img = (file: string) => `/uploads/seed/${file}`
@@ -124,26 +126,7 @@ async function main() {
       caption: "Black pepper multiplies curcumin absorption. Always add a pinch to your haldi doodh." },
   ]), (data) => prisma.feedPost.createMany({ data }))
 
-  await seedIfEmpty("products", () => prisma.product.count(), withOrder([
-    { name: "Green Tea Metabolism Boost", image: img("product_1.jpg"), price: 449, mrp: 599, category: "Teas", isFeatured: false,
-      description: "Handpicked green tea leaves blended with garcinia and ginger to support a healthy metabolism. 30 servings." },
-    { name: "Plant Protein Powder", image: img("product_2.jpg"), price: 1499, mrp: 1999, category: "Protein", isFeatured: true,
-      description: "24 g of complete plant protein per scoop from pea and brown rice. Unflavoured, no added sugar." },
-    { name: "ACV Gummies", image: img("product_3.jpg"), price: 599, mrp: 899, category: "Supplements", isFeatured: true,
-      description: "Apple cider vinegar gummies with the mother. Supports digestion and appetite control. 60 gummies." },
-    { name: "Slim Kit - 3 Months", image: img("product_4.jpg"), price: 6999, mrp: 7497, category: "Combos", isFeatured: true,
-      description: "3 months of protein sachets, green tea, ACV gummies and a shaker - everything for your weight-loss journey." },
-    { name: "Digestive Herbal Infusion", image: img("product_5.jpg"), price: 399, mrp: 549, category: "Teas", isFeatured: false,
-      description: "Fennel, ginger, ajwain and mint infusion to relieve bloating after meals. 25 servings." },
-    { name: "Roasted Makhana Snack", image: img("product_6.jpg"), price: 249, mrp: 299, category: "Snacks", isFeatured: true,
-      description: "Roasted, never fried. Peri-peri masala fox nuts at just 120 kcal per serving." },
-    { name: "Daily Multivitamin", image: img("product_7.jpg"), price: 549, mrp: 799, category: "Supplements", isFeatured: false,
-      description: "23 essential vitamins and minerals for energy and immunity. 60 tablets." },
-    { name: "Smart Shaker Bottle", image: img("product_8.jpg"), price: 349, mrp: 499, category: "Accessories", isFeatured: false,
-      description: "Leak-proof 700 ml shaker with a steel mixing ball. BPA free." },
-    { name: "Smart Body Scale", image: img("smart_scale.jpg"), price: 1199, mrp: 4999, category: "Smart Devices", isFeatured: false,
-      description: "Tracks 13 body metrics including body fat, BMI and muscle mass. Syncs with the Bitesofwellness app." },
-  ]), (data) => prisma.product.createMany({ data }))
+  await seedIfEmpty("products", () => prisma.product.count(), withOrder(herbalifeProducts), (data) => prisma.product.createMany({ data }))
 
   await seedIfEmpty("plans", () => prisma.plan.count(), withOrder([
     { durationLabel: "3 MONTHS", name: "Weight Management Starter Plan", price: 5999, mrp: 8999, isRecommended: false,
@@ -239,9 +222,9 @@ async function main() {
     { group: "Login", key: "login.title", value: "Verify Your Mobile Number", label: "Login title" },
     { group: "Login", key: "login.subtitle", value: "We'll send you a code to verify your number", label: "Login subtitle" },
     { group: "Store", key: "store.welcomeTitle", value: "Welcome to Bitesofwellness Store", label: "Store header title" },
-    { group: "Store", key: "store.welcomeSubtitle", value: "Healthy, Tasty & Weight-Loss Friendly Picks — All in One Place", label: "Store header subtitle" },
+    { group: "Store", key: "store.welcomeSubtitle", value: "Herbalife Nutrition shakes, protein & energy drinks — picked by your coach", label: "Store header subtitle" },
     { group: "Store", key: "store.heroImage", value: img("store_hero.png"), label: "Store header image" },
-    { group: "Store", key: "store.bannerImage", value: img("store_banner.jpg"), label: "Store promo banner image" },
+    { group: "Store", key: "store.bannerImage", value: herbalifeBannerImage, label: "Store promo banner image" },
     { group: "Store", key: "store.freeDeliveryAbove", value: "499", label: "Free delivery above (₹)" },
     { group: "Store", key: "store.deliveryCharge", value: "49", label: "Delivery charge (₹)" },
     { group: "Goals", key: "goals.waterMl", value: "2000", label: "Daily water goal (ml)" },

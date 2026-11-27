@@ -4,7 +4,12 @@ import crypto from "node:crypto"
 import fs from "node:fs/promises"
 import path from "node:path"
 
-/** Uploaded images live outside /public so they are served even after `next build`. */
+import { put } from "@vercel/blob"
+
+/**
+ * Uploaded images live outside /public so they are served even after `next build`.
+ * Seed images are also shipped in public/uploads/seed, so they work where the disk is empty (Vercel).
+ */
 export const UPLOAD_ROOT = path.resolve(/*turbopackIgnore: true*/ process.env.UPLOAD_DIR ?? "./storage/uploads")
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -26,9 +31,21 @@ export async function saveUpload(file: File): Promise<string> {
   if (!ext) throw new Error("Only JPG, PNG, WEBP or GIF images are allowed")
 
   const month = new Date().toISOString().slice(0, 7) // 2026-10
+  const name = `${crypto.randomBytes(12).toString("hex")}${ext}`
+
+  // On Vercel the disk is temporary, so uploads go to Vercel Blob (set BLOB_READ_WRITE_TOKEN
+  // by connecting a Blob store to the project). The stored value is then a full https URL.
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    const blob = await put(`uploads/${month}/${name}`, data, {
+      access: "public",
+      contentType: MIME_BY_EXT[ext],
+      addRandomSuffix: false,
+    })
+    return blob.url
+  }
+
   const dir = path.join(/*turbopackIgnore: true*/ UPLOAD_ROOT, month)
   await fs.mkdir(dir, { recursive: true })
-  const name = `${crypto.randomBytes(12).toString("hex")}${ext}`
   await fs.writeFile(path.join(/*turbopackIgnore: true*/ dir, name), data)
   return `/uploads/${month}/${name}`
 }

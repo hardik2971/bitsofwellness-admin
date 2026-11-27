@@ -27,6 +27,8 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
       orders: { orderBy: { createdAt: "desc" } },
       subscriptions: { orderBy: { createdAt: "desc" } },
       requests: { orderBy: { createdAt: "desc" } },
+      dailyLogs: { orderBy: { day: "desc" }, take: 14 },
+      spinWins: { orderBy: { createdAt: "desc" } },
     },
   })
   if (!user) notFound()
@@ -45,6 +47,8 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
     ["Goal", user.goal || "—"],
     ["Activity", user.activityLevel || "—"],
     ["Diet", user.dietPreference || "—"],
+    ["Health score", user.assessmentScore != null ? `${user.assessmentScore} · ${user.assessmentLabel}` : "—"],
+    ["Assessed", formatDate(user.assessmentAt)],
     ["Joined", formatDate(user.createdAt)],
     ["Last login", formatDate(user.lastLoginAt)],
   ]
@@ -116,12 +120,55 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
                 <div key={o.id} className="flex items-center justify-between rounded-lg border p-3 text-sm">
                   <div>
                     <p className="font-medium">{o.orderNo}</p>
-                    <p className="text-muted-foreground text-xs">{formatDate(o.createdAt)}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {formatDate(o.createdAt)} · {o.source === "WEBSITE" ? "Website" : "App"}
+                    </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="font-semibold">{rupees(o.total)}</span>
                     <Cell name="status" type="select" value={o.status} />
                   </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Daily trackers (last 14 days)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {user.dailyLogs.length === 0 ? (
+                <p className="text-muted-foreground text-sm">No water or step data yet.</p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {user.dailyLogs.map((d) => (
+                    <div key={d.id} className="rounded-lg border px-3 py-2 text-sm">
+                      <p className="text-muted-foreground text-xs">{formatDate(d.day, false)}</p>
+                      <p className="font-semibold">{(d.waterMl / 1000).toFixed(2)} L water</p>
+                      <p className="text-xs">{d.steps.toLocaleString("en-IN")} steps</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Spin wheel wins</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {user.spinWins.length === 0 && <p className="text-muted-foreground text-sm">No prizes won.</p>}
+              {user.spinWins.map((w) => (
+                <div key={w.id} className="flex items-center justify-between rounded-lg border p-3 text-sm">
+                  <div>
+                    <p className="font-medium">{w.label}</p>
+                    <p className="text-muted-foreground text-xs">
+                      {w.code} · {formatDate(w.createdAt)}
+                    </p>
+                  </div>
+                  <Cell name="status" type="select" value={w.status} />
                 </div>
               ))}
             </CardContent>

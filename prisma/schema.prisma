@@ -48,12 +48,17 @@ model AppUser {
   healthConditions Json?
   isActive         Boolean        @default(true)
   lastLoginAt      DateTime?
+  assessmentScore  Int?
+  assessmentLabel  String         @default("")
+  assessmentAt     DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   weightLogs       WeightLog[]
   orders           Order[]
   subscriptions    Subscription[]
   requests         Request[]
+  dailyLogs        DailyLog[]
+  spinWins         SpinWin[]
 }
 
 model WeightLog {
@@ -66,12 +71,33 @@ model WeightLog {
   @@index([userId])
 }
 
+/// One row per user per day: water and steps from the app trackers.
+model DailyLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  day       DateTime @db.Date
+  waterMl   Int      @default(0)
+  steps     Int      @default(0)
+  updatedAt DateTime @updatedAt
+  user      AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+}
+
+/// Where a customer record came from.
+enum Channel {
+  APP
+  WEBSITE
+}
+
 model Order {
   id           Int         @id @default(autoincrement())
   orderNo      String      @unique
   userId       Int?
   phone        String
   customerName String      @default("")
+  address      String      @default("") @db.VarChar(500)
+  source       Channel     @default(APP)
   items        Json
   total        Int
   status       OrderStatus @default(PLACED)
@@ -121,7 +147,10 @@ model Request {
   name      String        @default("")
   type      RequestType
   subject   String        @default("")
+  email     String        @default("")
+  details   String        @default("") @db.VarChar(1000)
   note      String        @default("") @db.Text
+  source    Channel       @default(APP)
   status    RequestStatus @default(NEW)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
@@ -136,12 +165,64 @@ enum RequestType {
   CONSULTATION
   LIVE_CLASS
   HEALTH_TEST
+  ASSESSMENT
 }
 
 enum RequestStatus {
   NEW
   CONTACTED
   CLOSED
+}
+
+/// Spin-the-wheel prizes won in the app. The team applies them to the next order.
+model SpinWin {
+  id        Int           @id @default(autoincrement())
+  userId    Int?
+  phone     String
+  label     String
+  code      String
+  status    SpinWinStatus @default(ISSUED)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  user      AppUser?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+enum SpinWinStatus {
+  ISSUED
+  REDEEMED
+  EXPIRED
+}
+
+/// Weekly recipe email sign-ups from the website.
+model NewsletterSubscriber {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  source    Channel  @default(WEBSITE)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Blog comments from the website. Shown on the post once approved.
+model BlogComment {
+  id        Int           @id @default(autoincrement())
+  postSlug  String
+  name      String
+  email     String
+  body      String        @db.Text
+  status    CommentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([postSlug, status])
+}
+
+enum CommentStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 // ---------------------------------------------------------------- Content shown in the app

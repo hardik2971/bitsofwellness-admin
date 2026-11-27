@@ -10,6 +10,10 @@ const body = z.object({
     .array(z.object({ productId: z.number().int(), qty: z.number().int().min(1).max(50) }))
     .min(1)
     .max(50),
+  // Sent by the website checkout; the app relies on the profile it already synced.
+  name: z.string().trim().max(100).optional(),
+  address: z.string().trim().max(500).optional(),
+  source: z.enum(["APP", "WEBSITE"]).default("APP"),
 })
 
 async function setting(key: string, fallback: number) {
@@ -18,10 +22,10 @@ async function setting(key: string, fallback: number) {
   return Number.isFinite(n) ? n : fallback
 }
 
-/** Places a store order. Prices always come from the database, never from the app. */
+/** Places a store order from the app or the website. Prices always come from the database, never the client. */
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
-  const { phone, items } = body.parse(await req.json())
+  const { phone, items, name, address, source } = body.parse(await req.json())
   const products = await prisma.product.findMany({
     where: { id: { in: items.map((i) => i.productId) }, isActive: true },
   })
@@ -34,13 +38,16 @@ export const POST = handle(async (req: Request) => {
   const freeAbove = await setting("store.freeDeliveryAbove", 499)
   const delivery = subtotal >= freeAbove ? 0 : await setting("store.deliveryCharge", 49)
 
-  const user = await userForPhone(phone)
+  let user = await userForPhone(phone)
+  if (name && !user.name) user = await prisma.appUser.update({ where: { id: user.id }, data: { name } })
   const order = await prisma.order.create({
     data: {
       orderNo: `BOW${Date.now().toString().slice(-9)}${Math.floor(Math.random() * 10)}`,
       userId: user.id,
       phone,
-      customerName: user.name,
+      customerName: name || user.name,
+      address: address ?? "",
+      source,
       items: lines,
       total: subtotal + delivery,
     },
