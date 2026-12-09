@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons"
 import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { requireAdmin } from "@/lib/auth"
+import { canManageContent } from "@/lib/roles"
 import { prisma } from "@/lib/db"
 
 export const metadata: Metadata = { title: "Dashboard" }
@@ -20,7 +21,7 @@ function dayKey(d: Date) {
 }
 
 export default async function DashboardPage() {
-  const session = await requireAdmin()
+  const session = await requireAdmin(canManageContent)
   const since = new Date()
   since.setHours(0, 0, 0, 0)
   since.setDate(since.getDate() - (DAYS - 1))

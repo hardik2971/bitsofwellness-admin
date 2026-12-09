@@ -19,8 +19,11 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { RESOURCE_GROUPS, RESOURCES } from "@/lib/resources"
+import { canManageContent, canUseCrm, type Role } from "@/lib/roles"
 
-export function AppSidebar({ role }: { role: "SUPER_ADMIN" | "EDITOR" }) {
+export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) {
+  const content = canManageContent(role)
+  const crm = canUseCrm(role)
   const pathname = usePathname()
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`)
 
@@ -47,12 +50,27 @@ export function AppSidebar({ role }: { role: "SUPER_ADMIN" | "EDITOR" }) {
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>{item("/dashboard", "Dashboard", "dashboard")}</SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        {RESOURCE_GROUPS.map((group) => (
+        {content && (
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>{item("/dashboard", "Dashboard", "dashboard")}</SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+        {crm && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Sales CRM</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {item("/leads", "Leads", "leads")}
+                {(role === "SUPER_ADMIN" || role === "FRONT_DESK" || hasTeam) && item("/team", role === "SUPER_ADMIN" || role === "FRONT_DESK" ? "Team" : "My Team", "team")}
+                {item("/slots", "Call Slots", "calendar")}
+                {role === "SUPER_ADMIN" && item("/manage/message-templates", "Message Templates", "message")}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+        {content && RESOURCE_GROUPS.map((group) => (
           <SidebarGroup key={group}>
             <SidebarGroupLabel>{group}</SidebarGroupLabel>
             <SidebarGroupContent>
@@ -66,8 +84,9 @@ export function AppSidebar({ role }: { role: "SUPER_ADMIN" | "EDITOR" }) {
           <SidebarGroupLabel>System</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {item("/settings", "App Settings", "settings")}
-              {role === "SUPER_ADMIN" && item("/admins", "Admin Users", "admins")}
+              {content && item("/settings", "App Settings", "settings")}
+              {role === "SUPER_ADMIN" && item("/admins", "Staff & Roles", "admins")}
+              {!content && item("/account", "My Account", "admins")}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

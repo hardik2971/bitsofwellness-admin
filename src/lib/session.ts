@@ -1,5 +1,7 @@
 import { SignJWT, jwtVerify } from "jose"
 
+import type { Role } from "./roles"
+
 // Edge/Node-safe session helpers (no Prisma or Node APIs), shared by proxy.ts and the app.
 
 export const SESSION_COOKIE = "bow_admin_session"
@@ -9,7 +11,7 @@ export type SessionPayload = {
   adminId: number
   email: string
   name: string
-  role: "SUPER_ADMIN" | "EDITOR"
+  role: Role
 }
 
 function secret() {

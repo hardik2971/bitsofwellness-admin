@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { requireAdmin } from "@/lib/auth"
+import { canManageContent } from "@/lib/roles"
 import { prisma } from "@/lib/db"
 import { formatDate, humanize, rupees } from "@/lib/format"
 
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "User" }
 export const dynamic = "force-dynamic"
 
 export default async function UserPage({ params }: PageProps<"/users/[id]">) {
-  await requireAdmin()
+  await requireAdmin(canManageContent)
   const id = Number((await params).id)
   if (!Number.isInteger(id)) notFound()
   const user = await prisma.appUser.findUnique({

@@ -2,6 +2,8 @@ import { z } from "zod"
 
 import { handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage, upsertUserByPhone } from "@/lib/app-api"
+import { intakeLead } from "@/lib/crm"
+import { prisma } from "@/lib/db"
 
 const body = z.object({
   phone: z.string().regex(PHONE_RE, phoneSchemaMessage),
@@ -34,5 +36,15 @@ export const POST = handle(async (req: Request) => {
     ...(profile?.dob !== undefined ? { dob: profile.dob ? new Date(profile.dob) : null } : {}),
   }
   const user = await upsertUserByPhone(phone, data, data)
+  // A brand-new app sign-up becomes a sales lead (once).
+  if (Date.now() - user.createdAt.getTime() < 60_000) {
+    try {
+      if (!(await prisma.lead.count({ where: { OR: [{ userId: user.id }, { phone }] } }))) {
+        await intakeLead({ phone, name: user.name, email: user.email, gender: user.gender, goal: user.goal, source: "APP", interest: "App sign-up", userId: user.id })
+      }
+    } catch (e) {
+      console.error("lead intake failed", e)
+    }
+  }
   return Response.json({ id: user.id, isActive: user.isActive })
 })

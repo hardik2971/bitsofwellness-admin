@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth"
 
 import { AdminsManager } from "./admins-manager"
 
-export const metadata: Metadata = { title: "Admin Users" }
+export const metadata: Metadata = { title: "Staff & Roles" }
 
 export default async function AdminsPage() {
   const session = await requireAdmin()
@@ -14,8 +14,8 @@ export default async function AdminsPage() {
   return (
     <>
       <PageHeader
-        title="Admin Users"
-        description="People who can sign in to this panel. Editors manage content and customers; super admins can also manage admins."
+        title="Staff & Roles"
+        description="Everyone who can sign in to this panel. Their role decides what they see: content editors manage the app and website, sales and dietitians work leads, super admins do everything."
         icon="admins"
       />
       <AdminsManager currentId={session.adminId} />

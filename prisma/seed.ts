@@ -237,6 +237,8 @@ async function main() {
     { group: "Test account", key: "demo.otp", value: "123456", label: "Test account OTP" },
     { group: "App", key: "app.latestVersion", value: "1.0.0", label: "Latest app version" },
     { group: "App", key: "app.maintenanceMessage", value: "", label: "Maintenance message (blank = off)" },
+    { group: "Sales", key: "sales.zoomLink", value: "", label: "Default Zoom / Meet link for consultation calls" },
+    { group: "Sales", key: "sales.slotDays", value: "14", label: "How many days ahead customers can book a call slot" },
   ]
   let added = 0
   for (const s of settings) {

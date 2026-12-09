@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
 import { prisma } from "./db"
+import { canManageContent } from "./roles"
 import { SESSION_COOKIE, verifySession, type SessionPayload } from "./session"
 
 /** Current admin session, re-checked against the database so disabled admins lose access. */
@@ -16,12 +17,16 @@ export async function getSession(): Promise<SessionPayload | null> {
   return { adminId: admin.id, email: admin.email, name: admin.name, role: admin.role }
 }
 
-/** For server components/pages: redirects to /login when signed out. */
-export async function requireAdmin() {
+/** For server components/pages: redirects to /login when signed out, and home when the role may not open the page. */
+export async function requireAdmin(allowed?: (role: string) => boolean) {
   const session = await getSession()
   if (!session) redirect("/login")
+  if (allowed && !allowed(session.role)) redirect(homeFor(session.role))
   return session
 }
+
+/** Where each role lands after signing in. */
+export const homeFor = (role: string) => (canManageContent(role) ? "/dashboard" : "/leads")
 
 export class HttpError extends Error {
   constructor(
@@ -32,10 +37,14 @@ export class HttpError extends Error {
   }
 }
 
-/** For admin API routes: throws 401/403 instead of redirecting. */
-export async function assertAdmin(role?: "SUPER_ADMIN") {
+/**
+ * For admin API routes: throws 401/403 instead of redirecting. With no argument any
+ * content role (super admin or editor) passes; pass "SUPER_ADMIN" or a role check otherwise.
+ */
+export async function assertAdmin(allowed: "SUPER_ADMIN" | ((role: string) => boolean) = canManageContent) {
   const session = await getSession()
   if (!session) throw new HttpError(401, "Not signed in")
-  if (role && session.role !== role) throw new HttpError(403, "Only super admins can do this")
+  const ok = allowed === "SUPER_ADMIN" ? session.role === "SUPER_ADMIN" : allowed(session.role)
+  if (!ok) throw new HttpError(403, allowed === "SUPER_ADMIN" ? "Only super admins can do this" : "Your role can't do this")
   return session
 }

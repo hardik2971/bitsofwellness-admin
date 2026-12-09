@@ -22,11 +22,124 @@ model Admin {
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+
+  // Sales CRM: team structure, lead rotation and booking slots
+  phone          String         @default("")
+  managerId      Int?
+  manager        Admin?         @relation("Team", fields: [managerId], references: [id], onDelete: SetNull)
+  team           Admin[]        @relation("Team")
+  receivesLeads  Boolean        @default(false) // in the automatic lead rotation
+  dailyLeadLimit Int            @default(0) // 0 = no limit
+  lastAssignedAt DateTime?
+  leads          Lead[]         @relation("LeadAssignee")
+  leadActivities LeadActivity[]
+  slots          CallSlot[]
+
+  @@index([managerId])
 }
 
 enum AdminRole {
   SUPER_ADMIN
   EDITOR
+  SALES
+  SUB_SALES
+  DIETITIAN
+  SUB_DIETITIAN
+  FRONT_DESK
+  SUPPORT
+}
+
+// ---------------------------------------------------------------- Sales CRM
+
+model Lead {
+  id           Int            @id @default(autoincrement())
+  name         String         @default("")
+  phone        String         @db.VarChar(20)
+  email        String         @default("")
+  city         String         @default("")
+  age          Int?
+  gender       String         @default("")
+  goal         String         @default("")
+  source       String         @default("WEBSITE") // WEBSITE, APP, PHONE, WALK_IN, REFERRAL, SOCIAL, OTHER
+  interest     String         @default("") // what they asked for, e.g. "Consultation"
+  details      String?        @db.Text
+  status       LeadStatus     @default(NEW)
+  assignedToId Int?
+  assignStatus AssignStatus   @default(UNASSIGNED)
+  assignedAt   DateTime?
+  followUpAt   DateTime?
+  dealValue    Int            @default(0)
+  lostReason   String         @default("")
+  convertedAt  DateTime?
+  userId       Int?
+  requestId    Int?           @unique
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  assignedTo   Admin?         @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  user         AppUser?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  activities   LeadActivity[]
+  slot         CallSlot?
+
+  @@index([status])
+  @@index([assignedToId])
+  @@index([phone])
+  @@index([createdAt])
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  FOLLOW_UP
+  CONSULTATION_BOOKED
+  CONVERTED
+  LOST
+}
+
+enum AssignStatus {
+  UNASSIGNED
+  PENDING
+  ACCEPTED
+}
+
+model LeadActivity {
+  id        Int      @id @default(autoincrement())
+  leadId    Int
+  adminId   Int?
+  kind      String   @default("NOTE") // CREATED, NOTE, STATUS, ASSIGN, CALL, WHATSAPP, SLOT, ENQUIRY
+  text      String   @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  admin     Admin?   @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+}
+
+/// A consultation call slot offered by a sales person or dietitian.
+model CallSlot {
+  id           Int      @id @default(autoincrement())
+  adminId      Int
+  startsAt     DateTime
+  durationMins Int      @default(30)
+  leadId       Int?     @unique
+  note         String   @default("")
+  createdAt    DateTime @default(now())
+  admin        Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  lead         Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@unique([adminId, startsAt])
+  @@index([startsAt])
+}
+
+/// Closing / follow-up messages sales staff send on WhatsApp.
+model MessageTemplate {
+  id        Int      @id @default(autoincrement())
+  title     String
+  language  String   @default("English")
+  body      String   @db.Text
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // ---------------------------------------------------------------- App users & their data
@@ -59,6 +172,7 @@ model AppUser {
   requests         Request[]
   dailyLogs        DailyLog[]
   spinWins         SpinWin[]
+  leads            Lead[]
 }
 
 model WeightLog {

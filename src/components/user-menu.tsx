@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { roleLabel } from "@/lib/roles"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,7 +42,7 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
         <DropdownMenuLabel>
           <p className="font-semibold">{name}</p>
           <p className="text-muted-foreground text-xs font-normal">{email}</p>
-          <p className="text-muted-foreground mt-1 text-xs font-normal">{role === "SUPER_ADMIN" ? "Super admin" : "Editor"}</p>
+          <p className="text-muted-foreground mt-1 text-xs font-normal">{roleLabel(role)}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>

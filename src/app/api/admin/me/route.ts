@@ -12,7 +12,7 @@ const body = z.object({
 
 /** Change your own password. */
 export const PUT = handle(async (req: Request) => {
-  const me = await assertAdmin()
+  const me = await assertAdmin(() => true)
   const { currentPassword, newPassword } = body.parse(await req.json())
   const admin = await prisma.admin.findUniqueOrThrow({ where: { id: me.adminId } })
   if (!(await bcrypt.compare(currentPassword, admin.passwordHash))) {

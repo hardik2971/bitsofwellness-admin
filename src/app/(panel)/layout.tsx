@@ -3,12 +3,14 @@ import { UserMenu } from "@/components/user-menu"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { requireAdmin } from "@/lib/auth"
+import { prisma } from "@/lib/db"
 
 export default async function PanelLayout({ children }: LayoutProps<"/">) {
   const session = await requireAdmin()
+  const hasTeam = (await prisma.admin.count({ where: { managerId: session.adminId, isActive: true } })) > 0
   return (
     <SidebarProvider>
-      <AppSidebar role={session.role} />
+      <AppSidebar role={session.role} hasTeam={hasTeam} />
       <SidebarInset>
         <header className="bg-background/95 sticky top-0 z-20 flex h-14 items-center gap-2 border-b px-4 backdrop-blur">
           <SidebarTrigger />

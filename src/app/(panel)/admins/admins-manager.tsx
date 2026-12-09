@@ -25,17 +25,33 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDate } from "@/lib/format"
+import { canUseCrm, ROLE_HELP, ROLE_LABELS, roleLabel, ROLES, type Role } from "@/lib/roles"
 
 type Admin = {
   id: number
   name: string
   email: string
-  role: "SUPER_ADMIN" | "EDITOR"
+  role: Role
   isActive: boolean
   lastLoginAt: string | null
+  phone: string
+  managerId: number | null
+  receivesLeads: boolean
+  dailyLeadLimit: number
 }
 
-const blank = { name: "", email: "", password: "", role: "EDITOR" as Admin["role"], isActive: true }
+const NONE = "none"
+const blank = {
+  name: "",
+  email: "",
+  password: "",
+  role: "SALES" as Role,
+  isActive: true,
+  phone: "",
+  managerId: NONE,
+  receivesLeads: true,
+  dailyLeadLimit: "0",
+}
 
 export function AdminsManager({ currentId }: { currentId: number }) {
   const [admins, setAdmins] = useState<Admin[]>([])
@@ -64,15 +80,32 @@ export function AdminsManager({ currentId }: { currentId: number }) {
   }
   function openEdit(a: Admin) {
     setEditing(a)
-    setForm({ name: a.name, email: a.email, password: "", role: a.role, isActive: a.isActive })
+    setForm({
+      name: a.name,
+      email: a.email,
+      password: "",
+      role: a.role,
+      isActive: a.isActive,
+      phone: a.phone,
+      managerId: a.managerId ? String(a.managerId) : NONE,
+      receivesLeads: a.receivesLeads,
+      dailyLeadLimit: String(a.dailyLeadLimit),
+    })
     setOpen(true)
   }
 
   async function save() {
     setSaving(true)
+    const crm = canUseCrm(form.role)
+    const team = {
+      phone: form.phone,
+      managerId: crm && form.managerId !== NONE ? Number(form.managerId) : null,
+      receivesLeads: crm && form.receivesLeads,
+      dailyLeadLimit: Number(form.dailyLeadLimit) || 0,
+    }
     const body = editing
-      ? { name: form.name, role: form.role, isActive: form.isActive, ...(form.password ? { password: form.password } : {}) }
-      : { name: form.name, email: form.email, password: form.password, role: form.role }
+      ? { name: form.name, role: form.role, isActive: form.isActive, ...team, ...(form.password ? { password: form.password } : {}) }
+      : { name: form.name, email: form.email, password: form.password, role: form.role, ...team }
     const res = await fetch(editing ? `/api/admin/admins/${editing.id}` : "/api/admin/admins", {
       method: editing ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
@@ -100,7 +133,7 @@ export function AdminsManager({ currentId }: { currentId: number }) {
     <>
       <div className="mb-4 flex justify-end">
         <Button onClick={openNew}>
-          <HugeiconsIcon icon={PlusSignIcon} /> Add admin
+          <HugeiconsIcon icon={PlusSignIcon} /> Add staff member
         </Button>
       </div>
       <Card className="overflow-hidden py-0">
@@ -110,6 +143,8 @@ export function AdminsManager({ currentId }: { currentId: number }) {
               <TableHead>Name</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Role</TableHead>
+              <TableHead>Reports to</TableHead>
+              <TableHead>Leads</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Last sign-in</TableHead>
               <TableHead className="w-28 text-right">Actions</TableHead>
@@ -122,7 +157,11 @@ export function AdminsManager({ currentId }: { currentId: number }) {
                   {a.name} {a.id === currentId && <span className="text-muted-foreground text-xs">(you)</span>}
                 </TableCell>
                 <TableCell>{a.email}</TableCell>
-                <TableCell>{a.role === "SUPER_ADMIN" ? "Super admin" : "Editor"}</TableCell>
+                <TableCell>{roleLabel(a.role)}</TableCell>
+                <TableCell>{admins.find((m) => m.id === a.managerId)?.name ?? "—"}</TableCell>
+                <TableCell className="text-sm">
+                  {canUseCrm(a.role) ? (a.receivesLeads ? `In rotation · ${a.dailyLeadLimit ? `${a.dailyLeadLimit}/day` : "no limit"}` : "Manual only") : "—"}
+                </TableCell>
                 <TableCell>
                   {a.isActive ? <Badge className="bg-primary/10 text-primary">Active</Badge> : <Badge variant="secondary">Disabled</Badge>}
                 </TableCell>
@@ -146,10 +185,10 @@ export function AdminsManager({ currentId }: { currentId: number }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editing ? "Edit admin" : "Add admin"}</DialogTitle>
+            <DialogTitle>{editing ? "Edit staff member" : "Add staff member"}</DialogTitle>
             <DialogDescription>{editing ? editing.email : "They can sign in right away with this email and password."}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
             <div className="space-y-2">
               <Label htmlFor="a-name">Name</Label>
               <Input id="a-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -172,11 +211,61 @@ export function AdminsManager({ currentId }: { currentId: number }) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="EDITOR">Editor</SelectItem>
-                  <SelectItem value="SUPER_ADMIN">Super admin</SelectItem>
+                  {ROLES.map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {ROLE_LABELS[r]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
+              <p className="text-muted-foreground text-xs">{ROLE_HELP[form.role]}</p>
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="a-phone">Phone (optional)</Label>
+              <Input id="a-phone" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            </div>
+            {canUseCrm(form.role) && (
+              <>
+                <div className="space-y-2">
+                  <Label>Reports to</Label>
+                  <Select value={form.managerId} onValueChange={(v) => setForm({ ...form, managerId: v })}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE}>Nobody</SelectItem>
+                      {admins
+                        .filter((m) => m.id !== editing?.id && canUseCrm(m.role) && m.isActive)
+                        .map((m) => (
+                          <SelectItem key={m.id} value={String(m.id)}>
+                            {m.name} · {roleLabel(m.role)}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-muted-foreground text-xs">Their manager sees and can reassign their leads.</p>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+                  <div>
+                    <Label htmlFor="a-rot">Gets new leads automatically</Label>
+                    <p className="text-muted-foreground text-xs">New website and app enquiries are shared out in turn.</p>
+                  </div>
+                  <Switch id="a-rot" checked={form.receivesLeads} onCheckedChange={(c) => setForm({ ...form, receivesLeads: c })} />
+                </div>
+                {form.receivesLeads && (
+                  <div className="space-y-2">
+                    <Label htmlFor="a-limit">Daily lead limit</Label>
+                    <Input
+                      id="a-limit"
+                      inputMode="numeric"
+                      value={form.dailyLeadLimit}
+                      onChange={(e) => setForm({ ...form, dailyLeadLimit: e.target.value.replace(/D/g, "") })}
+                    />
+                    <p className="text-muted-foreground text-xs">0 means no limit. Once reached, new leads go to the next person.</p>
+                  </div>
+                )}
+              </>
+            )}
             {editing && editing.id !== currentId && (
               <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
                 <Label htmlFor="a-active">Can sign in</Label>

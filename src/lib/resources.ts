@@ -31,7 +31,7 @@ export type Field = {
   slug?: boolean
 }
 
-export type ResourceGroup = "Content" | "Website" | "Store" | "Engagement" | "Customers" | "System"
+export type ResourceGroup = "Content" | "Website" | "Store" | "Engagement" | "Customers" | "Sales" | "System"
 
 export type Resource = {
   key: string
@@ -642,6 +642,31 @@ export const RESOURCES: Resource[] = [
     columns: ["title", "category", "publishedAt", "isActive"],
     searchFields: ["title", "slug", "excerpt"],
     orderBy: [{ publishedAt: "desc" }],
+  },
+  {
+    key: "message-templates",
+    model: "messageTemplate",
+    title: "Message Templates",
+    singular: "Template",
+    group: "Sales",
+    icon: "message",
+    description: "WhatsApp messages sales staff send from a lead with one tap. Use {name}, {staff}, {slot} and {zoom} as placeholders.",
+    fields: [
+      { name: "title", label: "Title", type: "text", required: true, placeholder: "Closing message" },
+      { name: "language", label: "Language", type: "select", required: true, default: "English", options: opts("English", "Hindi", "Gujarati") },
+      {
+        name: "body",
+        label: "Message",
+        type: "textarea",
+        required: true,
+        help: "{name} = customer's name, {staff} = your name, {slot} = booked call time, {zoom} = the Zoom link from App Settings → Sales.",
+      },
+      { ...active, label: "Available to staff" },
+      sort,
+    ],
+    columns: ["title", "language", "isActive", "sortOrder"],
+    searchFields: ["title", "body"],
+    orderBy: contentOrder,
   },
   {
     key: "faqs",
