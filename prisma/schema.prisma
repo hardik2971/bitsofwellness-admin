@@ -752,6 +752,8 @@ model AppSession {
   id         Int      @id @default(autoincrement())
   userId     Int
   tokenHash  String   @unique @db.VarChar(64)
+  /// Phone proven by Firebase OTP (or the test account). Unverified legacy sessions stop working in strict mode.
+  verified   Boolean  @default(false)
   lastSeenAt DateTime @default(now())
   createdAt  DateTime @default(now())
   user       AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -12,7 +12,7 @@ import { prisma } from "./db"
 
 type ServiceAccount = { project_id: string; client_email: string; private_key: string }
 
-function account(): ServiceAccount | null {
+export function firebaseServiceAccount(): ServiceAccount | null {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT?.trim()
   if (!raw) return null
   try {
@@ -25,7 +25,7 @@ function account(): ServiceAccount | null {
   }
 }
 
-export const pushConfigured = () => account() !== null
+export const pushConfigured = () => firebaseServiceAccount() !== null
 
 let cached: { token: string; exp: number } | null = null
 
@@ -87,7 +87,7 @@ async function sendOne(a: ServiceAccount, target: Target, m: PushMessage): Promi
 
 /** Sends to every install of these users; dead tokens are removed. */
 export async function pushToUsers(userIds: number[], m: PushMessage) {
-  const a = account()
+  const a = firebaseServiceAccount()
   if (!a || !userIds.length) return { sent: 0, failed: 0 }
   const tokens = await prisma.pushToken.findMany({ where: { userId: { in: userIds } }, select: { id: true, token: true } })
   let sent = 0
@@ -111,7 +111,7 @@ export async function pushToUsers(userIds: number[], m: PushMessage) {
 
 /** Broadcast to every install subscribed to a topic ("all"). */
 export async function pushToTopic(topic: string, m: PushMessage) {
-  const a = account()
+  const a = firebaseServiceAccount()
   if (!a) return { sent: 0, failed: 0 }
   const r = await sendOne(a, { topic }, m)
   return r === "ok" ? { sent: 1, failed: 0 } : { sent: 0, failed: 1 }

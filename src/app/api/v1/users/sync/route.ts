@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage, upsertUserByPhone } from "@/lib/app-api"
+import { callerPhone } from "@/lib/app-session"
 import { intakeLead } from "@/lib/crm"
 import { prisma } from "@/lib/db"
 
@@ -28,7 +29,8 @@ const body = z.object({
 /** Called on every login and whenever the profile changes. */
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
-  const { phone, countryCode, profile } = body.parse(await req.json())
+  const { phone: claimed, countryCode, profile } = body.parse(await req.json())
+  const phone = await callerPhone(req, claimed)
   const data = {
     countryCode,
     lastLoginAt: new Date(),

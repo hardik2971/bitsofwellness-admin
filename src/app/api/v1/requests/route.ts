@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage, userForPhone } from "@/lib/app-api"
+import { callerPhone } from "@/lib/app-session"
 import { intakeLead } from "@/lib/crm"
 import { prisma } from "@/lib/db"
 
@@ -35,7 +36,8 @@ const body = z.object({
 /** Call-back / WhatsApp / consultation / live class / health test requests from the app and website. Each one also lands in the sales CRM as a lead. */
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
-  const { phone, type, subject, name, email, details, source, city, age, gender, goal, slotId } = body.parse(await req.json())
+  const { phone: claimed, type, subject, name, email, details, source, city, age, gender, goal, slotId } = body.parse(await req.json())
+  const phone = await callerPhone(req, claimed, { publicForm: true })
   let user = await userForPhone(phone)
   if ((name && !user.name) || (email && !user.email)) {
     user = await prisma.appUser.update({

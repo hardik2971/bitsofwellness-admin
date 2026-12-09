@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { badRequest, handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage, userForPhone } from "@/lib/app-api"
+import { callerPhone } from "@/lib/app-session"
 import { prisma } from "@/lib/db"
 
 const body = z.object({
@@ -25,7 +26,8 @@ async function setting(key: string, fallback: number) {
 /** Places a store order from the app or the website. Prices always come from the database, never the client. */
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
-  const { phone, items, name, address, source } = body.parse(await req.json())
+  const { phone: claimed, items, name, address, source } = body.parse(await req.json())
+  const phone = await callerPhone(req, claimed, { publicForm: true })
   const products = await prisma.product.findMany({
     where: { id: { in: items.map((i) => i.productId) }, isActive: true },
   })
@@ -61,8 +63,9 @@ export const POST = handle(async (req: Request) => {
 /** Order history for the "Your Orders" screen. */
 export const GET = handle(async (req: Request) => {
   assertAppKey(req)
-  const phone = new URL(req.url).searchParams.get("phone") ?? ""
-  if (!PHONE_RE.test(phone)) badRequest(phoneSchemaMessage)
+  const claimed = new URL(req.url).searchParams.get("phone") ?? ""
+  if (!req.headers.get("x-user-token") && !PHONE_RE.test(claimed)) badRequest(phoneSchemaMessage)
+  const phone = await callerPhone(req, claimed)
   const orders = await prisma.order.findMany({ where: { phone }, orderBy: { createdAt: "desc" }, take: 50 })
   return Response.json(
     orders.map((o) => ({ id: o.id, orderNo: o.orderNo, items: o.items, total: o.total, status: o.status, createdAt: o.createdAt })),

@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage, userForPhone } from "@/lib/app-api"
+import { callerPhone } from "@/lib/app-session"
 import { prisma } from "@/lib/db"
 
 const body = z.object({
@@ -18,7 +19,9 @@ const body = z.object({
  */
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
-  const { phone, score, label, answers, source } = body.parse(await req.json())
+  const { phone: claimed, score, label, answers, source } = body.parse(await req.json())
+  // The website's assessment is anonymous; the app's is tied to the signed-in user.
+  const phone = await callerPhone(req, claimed, { publicForm: source === "WEBSITE" })
   const user = await userForPhone(phone)
   await prisma.appUser.update({
     where: { id: user.id },

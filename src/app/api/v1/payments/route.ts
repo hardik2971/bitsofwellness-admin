@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { badRequest, handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage } from "@/lib/app-api"
+import { callerPhone } from "@/lib/app-session"
 import { createPaymentLink, publicPayment, safeReturnUrl } from "@/lib/payments"
 
 const body = z.object({
@@ -20,6 +21,7 @@ const body = z.object({
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
   const b = body.parse(await req.json())
+  b.phone = await callerPhone(req, b.phone, { publicForm: true })
   if (!b.planId === !b.orderId) badRequest("Send either planId or orderId")
   const returnUrl = b.returnUrl ? safeReturnUrl(b.returnUrl) : null
   if (b.returnUrl && !returnUrl) badRequest("returnUrl is not on an allowed host")

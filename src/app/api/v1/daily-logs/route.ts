@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage, userForPhone } from "@/lib/app-api"
+import { callerPhone } from "@/lib/app-session"
 import { prisma } from "@/lib/db"
 
 const body = z.object({
@@ -15,7 +16,8 @@ const body = z.object({
 /** Water and steps for one day. The app sends the day's running totals, so this overwrites. */
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
-  const { phone, day, waterMl, steps } = body.parse(await req.json())
+  const { phone: claimed, day, waterMl, steps } = body.parse(await req.json())
+  const phone = await callerPhone(req, claimed)
   const user = await userForPhone(phone)
   const date = new Date(`${day}T00:00:00.000Z`)
   await prisma.dailyLog.upsert({
