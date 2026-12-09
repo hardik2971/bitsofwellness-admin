@@ -27,9 +27,11 @@ export type Field = {
   placeholder?: string
   /** Default for new records. */
   default?: unknown
+  /** Text used as a web address: normalised to lowercase-dashes; blank is stored as NULL. */
+  slug?: boolean
 }
 
-export type ResourceGroup = "Content" | "Store" | "Engagement" | "Customers" | "System"
+export type ResourceGroup = "Content" | "Website" | "Store" | "Engagement" | "Customers" | "System"
 
 export type Resource = {
   key: string
@@ -55,6 +57,8 @@ const active: Field = { name: "isActive", label: "Visible in app", type: "boolea
 const sort: Field = { name: "sortOrder", label: "Sort order", type: "int", default: 0, help: "Lower numbers show first" }
 const contentOrder: Resource["orderBy"] = [{ sortOrder: "asc" }, { id: "asc" }]
 
+const ARTICLE_HELP = "Start a section with “## Heading”. Start a bullet with “- ”. Leave a blank line between paragraphs."
+
 const opts = (...values: string[]) => values.map((v) => ({ label: v, value: v }))
 const enumOpts = (...values: string[]) =>
   values.map((v) => ({ label: v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, " "), value: v }))
@@ -68,18 +72,35 @@ export const RESOURCES: Resource[] = [
     singular: "Dietitian",
     group: "Content",
     icon: "doctor",
-    description: "Experts shown in “Our Dietitians” on Home, About Us and Counselling History.",
+    description: "Experts shown in “Our Dietitians” in the app and on the website's Experts page and coach profiles.",
     imageField: "image",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
       { name: "title", label: "Speciality", type: "text", required: true },
+      {
+        name: "category",
+        label: "Team",
+        type: "select",
+        default: "Dietitian",
+        options: opts("Doctor", "Dietitian", "Fitness Coach", "Wellness Coach", "Support"),
+      },
+      { name: "credentials", label: "Qualifications", type: "text", placeholder: "M.Sc. Food & Nutrition, 8+ years" },
       { name: "years", label: "Years of experience", type: "int", default: 0 },
-      { name: "image", label: "Photo", type: "image", required: true },
+      { name: "image", label: "Photo", type: "image" },
       { name: "bio", label: "Bio", type: "textarea", required: true },
+      {
+        name: "slug",
+        label: "Website address",
+        type: "text",
+        slug: true,
+        placeholder: "manpreet-kaur",
+        help: "Profile page at /experts/<this>. Lowercase letters, numbers and dashes.",
+      },
+      { name: "showOnWebsite", label: "Show on website", type: "boolean", default: true },
       active,
       sort,
     ],
-    columns: ["name", "title", "years", "isActive", "sortOrder"],
+    columns: ["name", "title", "category", "showOnWebsite", "isActive", "sortOrder"],
     searchFields: ["name", "title"],
     orderBy: contentOrder,
   },
@@ -110,19 +131,27 @@ export const RESOURCES: Resource[] = [
     singular: "Transformation",
     group: "Content",
     icon: "transform",
-    description: "Before / after stories in the “Transformations” carousel.",
+    description: "Before / after stories in the app's “Transformations” carousel and the website's Success Stories.",
     imageField: "afterImage",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
-      { name: "beforeImage", label: "Before photo", type: "image", required: true },
-      { name: "afterImage", label: "After photo", type: "image", required: true },
+      { name: "city", label: "City", type: "text" },
+      { name: "beforeImage", label: "Before photo", type: "image", help: "Real member photo, shared with written consent" },
+      { name: "afterImage", label: "After photo", type: "image", help: "Real member photo, shared with written consent" },
       { name: "lostKg", label: "Weight lost (kg)", type: "int", required: true },
       { name: "months", label: "Months", type: "int", required: true },
-      { name: "story", label: "Story", type: "textarea", required: true },
+      { name: "story", label: "Short story (app)", type: "textarea", required: true },
+      { name: "showOnWebsite", label: "Publish on website", type: "boolean", default: false },
+      { name: "slug", label: "Website address", type: "text", slug: true, placeholder: "khushboo-lost-14-kg", help: "Page at /success-stories/<this>" },
+      { name: "title", label: "Website title", type: "text", placeholder: "Khushboo Lost 14 Kg In 90 Days" },
+      { name: "excerpt", label: "Website summary", type: "textarea" },
+      { name: "quote", label: "Member quote", type: "textarea" },
+      { name: "content", label: "Full story (website)", type: "textarea", help: ARTICLE_HELP },
+      { name: "publishedAt", label: "Published on", type: "date" },
       active,
       sort,
     ],
-    columns: ["name", "lostKg", "months", "isActive", "sortOrder"],
+    columns: ["name", "lostKg", "months", "showOnWebsite", "isActive", "sortOrder"],
     searchFields: ["name", "story"],
     orderBy: contentOrder,
   },
@@ -570,9 +599,131 @@ export const RESOURCES: Resource[] = [
     searchFields: ["name", "email", "body", "postSlug"],
     orderBy: [{ createdAt: "desc" }],
   },
+  // ------------------------------------------------------------- Website
+  {
+    key: "blog-posts",
+    model: "blogPost",
+    title: "Blog Posts",
+    singular: "Blog post",
+    group: "Website",
+    icon: "blog",
+    description: "Articles on the website blog (/blog). Hidden posts are not shown.",
+    imageField: "image",
+    fields: [
+      { name: "title", label: "Title", type: "text", required: true },
+      {
+        name: "slug",
+        label: "Website address",
+        type: "text",
+        slug: true,
+        required: true,
+        placeholder: "why-some-foods-are-hard-to-stop-eating",
+        help: "Page at /blog/<this>. Lowercase letters, numbers and dashes. Don't change it after publishing.",
+      },
+      {
+        name: "category",
+        label: "Category",
+        type: "select",
+        required: true,
+        default: "Nutrition",
+        options: opts("Nutrition", "Weight Loss", "Fitness", "PCOS", "Diabetes", "Thyroid", "Recipes", "Lifestyle"),
+      },
+      { name: "excerpt", label: "Summary", type: "textarea", required: true, help: "One or two sentences for the blog list and Google" },
+      { name: "image", label: "Cover image", type: "image" },
+      { name: "content", label: "Article", type: "textarea", required: true, help: ARTICLE_HELP },
+      { name: "authorName", label: "Author", type: "text" },
+      { name: "authorRole", label: "Author role", type: "text", placeholder: "Health & Wellness" },
+      { name: "reviewerName", label: "Medically reviewed by", type: "text" },
+      { name: "reviewerRole", label: "Reviewer role", type: "text" },
+      { name: "readMins", label: "Reading time (min)", type: "int", default: 5 },
+      { name: "publishedAt", label: "Published on", type: "date" },
+      { name: "isActive", label: "Published", type: "boolean", default: true },
+    ],
+    columns: ["title", "category", "publishedAt", "isActive"],
+    searchFields: ["title", "slug", "excerpt"],
+    orderBy: [{ publishedAt: "desc" }],
+  },
+  {
+    key: "faqs",
+    model: "faq",
+    title: "FAQs",
+    singular: "FAQ",
+    group: "Website",
+    icon: "faq",
+    description: "Questions on the website FAQ page, Home and Pricing.",
+    fields: [
+      { name: "question", label: "Question", type: "text", required: true },
+      { name: "answer", label: "Answer", type: "textarea", required: true },
+      {
+        name: "category",
+        label: "Shown on",
+        type: "select",
+        required: true,
+        default: "General",
+        options: [
+          { label: "General (Home + FAQ page)", value: "General" },
+          { label: "Pricing", value: "Pricing" },
+          { label: "App", value: "App" },
+          { label: "Orders & Delivery", value: "Orders" },
+        ],
+      },
+      active,
+      sort,
+    ],
+    columns: ["question", "category", "isActive", "sortOrder"],
+    searchFields: ["question", "answer"],
+    orderBy: [{ category: "asc" }, ...contentOrder],
+  },
+  {
+    key: "contact-messages",
+    model: "contactMessage",
+    title: "Contact Messages",
+    singular: "Message",
+    group: "Website",
+    icon: "inbox",
+    description: "Messages sent from the website Contact page.",
+    canCreate: false,
+    fields: [
+      { name: "name", label: "Name", type: "text", readOnly: true },
+      { name: "phone", label: "Phone", type: "text", readOnly: true },
+      { name: "email", label: "Email", type: "text", readOnly: true },
+      { name: "subject", label: "Subject", type: "text", readOnly: true },
+      { name: "message", label: "Message", type: "textarea", readOnly: true },
+      { name: "status", label: "Status", type: "select", required: true, options: enumOpts("NEW", "READ", "REPLIED", "CLOSED") },
+      { name: "note", label: "Internal note", type: "textarea" },
+    ],
+    columns: ["name", "phone", "subject", "status", "createdAt"],
+    searchFields: ["name", "phone", "email", "subject"],
+    orderBy: [{ createdAt: "desc" }],
+  },
+  {
+    key: "coach-applications",
+    model: "coachApplication",
+    title: "Coach Applications",
+    singular: "Application",
+    group: "Website",
+    icon: "briefcase",
+    description: "Dietitians and coaches who applied through “Join as a coach” on the website.",
+    canCreate: false,
+    fields: [
+      { name: "name", label: "Name", type: "text", readOnly: true },
+      { name: "phone", label: "Phone", type: "text", readOnly: true },
+      { name: "email", label: "Email", type: "text", readOnly: true },
+      { name: "city", label: "City", type: "text", readOnly: true },
+      { name: "qualification", label: "Qualification", type: "text", readOnly: true },
+      { name: "experienceYears", label: "Experience (years)", type: "int", readOnly: true },
+      { name: "specialization", label: "Specialisation", type: "text", readOnly: true },
+      { name: "message", label: "About them", type: "textarea", readOnly: true },
+      { name: "status", label: "Status", type: "select", required: true, options: enumOpts("NEW", "SHORTLISTED", "HIRED", "REJECTED") },
+      { name: "note", label: "Internal note", type: "textarea" },
+    ],
+    columns: ["name", "qualification", "experienceYears", "city", "status", "createdAt"],
+    searchFields: ["name", "phone", "email", "qualification"],
+    orderBy: [{ createdAt: "desc" }],
+  },
 ]
 
-export const RESOURCE_GROUPS: ResourceGroup[] = ["Content", "Store", "Engagement", "Customers"]
+export const RESOURCE_GROUPS: ResourceGroup[] = ["Content", "Website", "Store", "Engagement", "Customers"]
 
 export function getResource(key: string) {
   return RESOURCES.find((r) => r.key === key)

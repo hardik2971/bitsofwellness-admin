@@ -16,7 +16,8 @@ export const GET = handle(async (req: Request) => {
     notifications, foodSwaps, foodItems, tips, onboarding, assessment, spinRewards, services,
   ] = await Promise.all([
     prisma.setting.findMany(),
-    prisma.dietitian.findMany(visible),
+    // Website-only experts without a photo are left out of the app carousel.
+    prisma.dietitian.findMany({ ...visible, where: { isActive: true, image: { not: "" } } }),
     prisma.review.findMany(visible),
     prisma.transformation.findMany(visible),
     prisma.recipe.findMany(visible),

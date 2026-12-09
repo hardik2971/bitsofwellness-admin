@@ -28,6 +28,10 @@ import {
   Mail01Icon,
   Comment01Icon,
   Coupon01Icon,
+  News01Icon,
+  HelpCircleIcon,
+  InboxIcon,
+  Briefcase01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type HugeiconsIconProps } from "@hugeicons/react"
 
@@ -60,6 +64,10 @@ export const RESOURCE_ICONS = {
   mail: Mail01Icon,
   comment: Comment01Icon,
   coupon: Coupon01Icon,
+  blog: News01Icon,
+  faq: HelpCircleIcon,
+  inbox: InboxIcon,
+  briefcase: Briefcase01Icon,
 } as const
 
 export type IconName = keyof typeof RESOURCE_ICONS

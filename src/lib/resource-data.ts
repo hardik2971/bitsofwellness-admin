@@ -48,6 +48,18 @@ function coerce(field: Field, raw: unknown): unknown {
     case "json":
       return raw
     default: {
+      if (field.slug) {
+        // Web address: "Manpreet Kaur" -> "manpreet-kaur". Blank is stored as NULL so the
+        // unique index allows many rows without one.
+        const slug = String(raw ?? "")
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 120)
+        if (!slug) return field.required ? badRequest(`${field.label} is required`) : null
+        return slug
+      }
       const s = isBlank(raw) ? "" : String(raw).trim()
       if (field.required && !s) badRequest(`${field.label} is required`)
       if (field.type === "select" && s && field.options && !field.options.some((o) => o.value === s)) {
@@ -69,7 +81,7 @@ export function parseInput(resource: Resource, body: Record<string, unknown>, mo
     if (mode === "create" && raw === undefined) raw = field.default
     const value = coerce(field, raw)
     // Leave optional dates out instead of writing null into required columns.
-    if (value === null && mode === "create") continue
+    if (value === null && mode === "create" && !field.slug) continue
     data[field.name] = value
   }
   return data

@@ -228,16 +228,21 @@ enum CommentStatus {
 // ---------------------------------------------------------------- Content shown in the app
 
 model Dietitian {
-  id        Int      @id @default(autoincrement())
-  name      String
-  title     String
-  bio       String   @db.Text
-  image     String
-  years     Int      @default(0)
-  isActive  Boolean  @default(true)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            Int      @id @default(autoincrement())
+  name          String
+  title         String
+  bio           String   @db.Text
+  image         String
+  years         Int      @default(0)
+  // Website coach profile (the same experts show in the app and on the website)
+  slug          String?  @unique
+  credentials   String   @default("")
+  category      String   @default("Dietitian")
+  showOnWebsite Boolean  @default(true)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model Review {
@@ -253,17 +258,26 @@ model Review {
 }
 
 model Transformation {
-  id          Int      @id @default(autoincrement())
-  name        String
-  beforeImage String
-  afterImage  String
-  lostKg      Int
-  months      Int
-  story       String   @db.Text
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            Int       @id @default(autoincrement())
+  name          String
+  beforeImage   String
+  afterImage    String
+  lostKg        Int
+  months        Int
+  story         String    @db.Text
+  // Website success story page
+  slug          String?   @unique
+  city          String    @default("")
+  title         String    @default("")
+  excerpt       String    @default("") @db.VarChar(500)
+  quote         String?   @db.Text
+  content       String?   @db.Text
+  showOnWebsite Boolean   @default(false)
+  publishedAt   DateTime?
+  isActive      Boolean   @default(true)
+  sortOrder     Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 model Recipe {
@@ -435,4 +449,81 @@ model Setting {
   label     String   @default("")
   group     String   @default("General")
   updatedAt DateTime @updatedAt
+}
+
+// ------------------------------------------------------------------ Website CMS
+
+model BlogPost {
+  id           Int      @id @default(autoincrement())
+  slug         String   @unique
+  title        String
+  excerpt      String   @db.VarChar(500)
+  category     String   @default("Nutrition")
+  image        String   @default("")
+  authorName   String   @default("")
+  authorRole   String   @default("")
+  reviewerName String   @default("")
+  reviewerRole String   @default("")
+  readMins     Int      @default(5)
+  views        Int      @default(0)
+  /// "## Heading" starts a section, "- item" is a bullet, blank lines separate paragraphs.
+  content      String   @db.Text
+  publishedAt  DateTime @default(now())
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Faq {
+  id        Int      @id @default(autoincrement())
+  question  String   @db.VarChar(300)
+  answer    String   @db.Text
+  category  String   @default("General")
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ContactMessage {
+  id        Int         @id @default(autoincrement())
+  name      String
+  email     String      @default("")
+  phone     String      @default("")
+  subject   String      @default("")
+  message   String      @db.Text
+  status    InboxStatus @default(NEW)
+  note      String?     @db.Text
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+}
+
+enum InboxStatus {
+  NEW
+  READ
+  REPLIED
+  CLOSED
+}
+
+model CoachApplication {
+  id              Int               @id @default(autoincrement())
+  name            String
+  phone           String
+  email           String            @default("")
+  city            String            @default("")
+  qualification   String            @default("")
+  experienceYears Int               @default(0)
+  specialization  String            @default("")
+  message         String?           @db.Text
+  status          ApplicationStatus @default(NEW)
+  note            String?           @db.Text
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
+
+enum ApplicationStatus {
+  NEW
+  SHORTLISTED
+  HIRED
+  REJECTED
 }
