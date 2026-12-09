@@ -51,6 +51,9 @@ export async function saveUpload(file: File, { allowPdf = false } = {}): Promise
     return blob.url
   }
 
+  // Vercel's disk is read-only, so without a Blob store there is nowhere to keep the file.
+  if (process.env.VERCEL) throw new Error("File uploads aren't set up yet. Connect a Vercel Blob store to the admin project.")
+
   const dir = path.join(/*turbopackIgnore: true*/ UPLOAD_ROOT, month)
   await fs.mkdir(dir, { recursive: true })
   await fs.writeFile(path.join(/*turbopackIgnore: true*/ dir, name), data)
