@@ -1,7 +1,7 @@
 import { handle } from "@/lib/api"
 import { absoluteUrl, assertAppKey } from "@/lib/app-api"
 import { sessionUser } from "@/lib/app-session"
-import { openRequestWhere } from "@/lib/coaching"
+import { activePlanWhere, openRequestWhere } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 
 export const GET = handle(async (req: Request) => {
@@ -13,7 +13,7 @@ export const GET = handle(async (req: Request) => {
       ? prisma.admin.findUnique({ where: { id: user.coachId }, select: { name: true, coachProfile: true } })
       : null,
     prisma.subscription.findFirst({
-      where: { userId: user.id, status: "ACTIVE", startDate: { lte: now }, OR: [{ endDate: null }, { endDate: { gt: now } }] },
+      where: { userId: user.id, ...activePlanWhere(now) },
       orderBy: { startDate: "desc" },
     }),
     prisma.chatMessage.count({ where: { userId: user.id, fromUser: false, readAt: null } }),

@@ -4,7 +4,7 @@ import { z } from "zod"
 import { badRequest, handle } from "@/lib/api"
 import { absoluteUrl, assertAppKey } from "@/lib/app-api"
 import { sessionUser } from "@/lib/app-session"
-import { openRequestWhere, parseDay, requestOut, todayIST } from "@/lib/coaching"
+import { openRequestWhere, parseDay, requestOut, requireActivePlan, todayIST } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 import { CLIENT_REQUEST_TYPES, REQUEST_TYPE_LABELS } from "@/lib/roles"
 
@@ -33,6 +33,8 @@ export const POST = handle(async (req: Request) => {
   assertAppKey(req)
   const user = await sessionUser(req)
   const input = body.parse(await req.json())
+  // Support tickets are open to everyone; coaching requests come with a plan.
+  if (input.type !== "SUPPORT") await requireActivePlan(user.id)
   let data: Prisma.InputJsonValue | undefined
   let subject = input.subject
 

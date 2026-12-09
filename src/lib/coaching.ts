@@ -86,6 +86,26 @@ export async function autoAssignCoach(userId: number, preferredAdminId?: number 
   if (coachId) await assignCoach(userId, coachId)
 }
 
+// ---------- Plans ----------
+
+/** A plan that is running right now (started, not ended, not cancelled). Paused plans still count. */
+export const activePlanWhere = (now = new Date()): Prisma.SubscriptionWhereInput => ({
+  status: "ACTIVE",
+  startDate: { lte: now },
+  OR: [{ endDate: null }, { endDate: { gt: now } }],
+})
+
+export async function hasActivePlan(userId: number) {
+  return (await prisma.subscription.count({ where: { userId, ...activePlanWhere() } })) > 0
+}
+
+/** Coaching features are part of a paid plan; the app shows this message with a "See plans" button. */
+export async function requireActivePlan(userId: number) {
+  if (!(await hasActivePlan(userId))) {
+    throw new HttpError(403, "This is part of a Bitsofwellness plan. Buy a plan to get your personal coach.")
+  }
+}
+
 // ---------- Dates ----------
 
 /** "2026-12-09" -> that calendar day (stored in @db.Date columns). */

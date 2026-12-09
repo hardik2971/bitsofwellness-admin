@@ -1,6 +1,7 @@
 import { handle } from "@/lib/api"
 import { absoluteUrl, assertAppKey } from "@/lib/app-api"
 import { optionalSessionUser } from "@/lib/app-session"
+import { activePlanWhere } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 
 const EARLY_JOIN_MS = 15 * 60_000
@@ -18,7 +19,7 @@ export const GET = handle(async (req: Request) => {
   })
   const member = user
     ? (await prisma.subscription.count({
-        where: { userId: user.id, status: "ACTIVE", startDate: { lte: now }, OR: [{ endDate: null }, { endDate: { gt: now } }] },
+        where: { userId: user.id, ...activePlanWhere(now) },
       })) > 0
     : false
 

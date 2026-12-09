@@ -4,7 +4,7 @@ import { z } from "zod"
 import { handle } from "@/lib/api"
 import { absoluteUrl, assertAppKey } from "@/lib/app-api"
 import { sessionUser } from "@/lib/app-session"
-import { mealOut, parseDay, todayIST } from "@/lib/coaching"
+import { mealOut, parseDay, requireActivePlan, todayIST } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 import { MEAL_TYPES } from "@/lib/roles"
 
@@ -34,6 +34,7 @@ const body = z.object({
 export const POST = handle(async (req: NextRequest) => {
   assertAppKey(req)
   const user = await sessionUser(req)
+  await requireActivePlan(user.id)
   const input = body.parse(await req.json())
   const day = parseDay(input.day)
   const today = parseDay(todayIST())

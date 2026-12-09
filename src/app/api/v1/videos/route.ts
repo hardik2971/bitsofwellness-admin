@@ -1,6 +1,7 @@
 import { handle } from "@/lib/api"
 import { absoluteUrl, assertAppKey } from "@/lib/app-api"
 import { optionalSessionUser } from "@/lib/app-session"
+import { activePlanWhere } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 import { videoKind, youtubeId, youtubeThumb } from "@/lib/videos"
 
@@ -18,7 +19,7 @@ export const GET = handle(async (req: Request) => {
     prisma.setting.findUnique({ where: { key: "videos.categories" } }),
     user
       ? prisma.subscription
-          .count({ where: { userId: user.id, status: "ACTIVE", startDate: { lte: now }, OR: [{ endDate: null }, { endDate: { gt: now } }] } })
+          .count({ where: { userId: user.id, ...activePlanWhere(now) } })
           .then((n) => n > 0)
       : false,
   ])
