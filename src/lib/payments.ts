@@ -122,6 +122,7 @@ async function resolveItem(p: NewPayment) {
 
 /** Creates a Payment and its Razorpay payment link. `returnUrl` is where Razorpay sends the customer afterwards. */
 export async function createPaymentLink(p: NewPayment, returnUrl?: URL | null) {
+  if (!razorpayConfigured()) throw new HttpError(503, "Online payments aren't set up yet (Razorpay keys missing)")
   const item = await resolveItem(p)
   if (item.amount < 1) throw new HttpError(400, "The amount must be at least ₹1")
   const user = await userForPhone(p.phone)
