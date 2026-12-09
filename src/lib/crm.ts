@@ -234,3 +234,10 @@ export async function leadListWhere(session: SessionPayload, f: LeadFilters): Pr
   if (q) and.push({ OR: [{ name: { contains: q } }, { phone: { contains: q.replace(/\D/g, "") || q } }, { email: { contains: q } }, { city: { contains: q } }] })
   return { AND: and }
 }
+
+/** Payments a person may see: all for super admin, editors and front desk; else ones they raised or for their team's leads. */
+export async function paymentScope(session: SessionPayload): Promise<Prisma.PaymentWhereInput> {
+  if (seesAllLeads(session.role) || session.role === "EDITOR") return {}
+  const ids = [session.adminId, ...(await teamIds(session.adminId))]
+  return { OR: [{ createdById: { in: ids } }, { lead: { assignedToId: { in: ids } } }] }
+}

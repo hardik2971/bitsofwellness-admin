@@ -177,8 +177,15 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
 
           <div className="grid gap-4 md:grid-cols-2">
             <Card>
-              <CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <CardTitle>Subscriptions</CardTitle>
+                <Button size="sm" variant="outline" asChild>
+                  <Link
+                    href={`/payments?${new URLSearchParams({ new: "1", name: user.name, phone: user.phone, email: user.email, ...(user.subscriptions.length ? { renewal: "1" } : {}) })}`}
+                  >
+                    {user.subscriptions.length ? "Send renewal link" : "Request payment"}
+                  </Link>
+                </Button>
               </CardHeader>
               <CardContent className="space-y-2">
                 {user.subscriptions.length === 0 && <p className="text-muted-foreground text-sm">No Pro plan.</p>}

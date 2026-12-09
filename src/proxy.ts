@@ -23,5 +23,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except: the public mobile API, uploaded images, auth endpoints and static assets.
-  matcher: ["/((?!api/v1|api/auth|uploads|_next/static|_next/image|favicon.ico|logo_.*\\.png).*)"],
+  matcher: ["/((?!api/v1|api/auth|pay/|uploads|_next/static|_next/image|favicon.ico|logo_.*\\.png).*)"],
 }

@@ -34,6 +34,7 @@ model Admin {
   leads          Lead[]         @relation("LeadAssignee")
   leadActivities LeadActivity[]
   slots          CallSlot[]
+  payments       Payment[]
 
   @@index([managerId])
 }
@@ -79,6 +80,7 @@ model Lead {
   user         AppUser?       @relation(fields: [userId], references: [id], onDelete: SetNull)
   activities   LeadActivity[]
   slot         CallSlot?
+  payments     Payment[]
 
   @@index([status])
   @@index([assignedToId])
@@ -173,6 +175,7 @@ model AppUser {
   dailyLogs        DailyLog[]
   spinWins         SpinWin[]
   leads            Lead[]
+  payments         Payment[]
 }
 
 model WeightLog {
@@ -205,19 +208,21 @@ enum Channel {
 }
 
 model Order {
-  id           Int         @id @default(autoincrement())
-  orderNo      String      @unique
-  userId       Int?
-  phone        String
-  customerName String      @default("")
-  address      String      @default("") @db.VarChar(500)
-  source       Channel     @default(APP)
-  items        Json
-  total        Int
-  status       OrderStatus @default(PLACED)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  user         AppUser?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id            Int         @id @default(autoincrement())
+  orderNo       String      @unique
+  userId        Int?
+  phone         String
+  customerName  String      @default("")
+  address       String      @default("") @db.VarChar(500)
+  source        Channel     @default(APP)
+  items         Json
+  total         Int
+  status        OrderStatus @default(PLACED)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  user          AppUser?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  paymentStatus String      @default("UNPAID") // UNPAID, PAID, REFUNDED
+  payments      Payment[]
 
   @@index([userId])
 }
@@ -243,6 +248,7 @@ model Subscription {
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   user          AppUser?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  payments      Payment[]
 
   @@index([userId])
 }
@@ -640,4 +646,57 @@ enum ApplicationStatus {
   SHORTLISTED
   HIRED
   REJECTED
+}
+
+// ---------------------------------------------------------------- Payments
+
+/// One payment request: a Razorpay payment link, or a payment recorded by staff.
+model Payment {
+  id               Int           @id @default(autoincrement())
+  ref              String        @unique @db.VarChar(32) // unguessable public reference
+  purpose          String        @default("PLAN") // PLAN, ORDER, OTHER
+  description      String        @db.VarChar(255)
+  amount           Int // rupees
+  currency         String        @default("INR") @db.VarChar(3)
+  status           PaymentStatus @default(PENDING)
+  method           String        @default("RAZORPAY") // RAZORPAY, CASH, UPI, BANK, CARD
+  isRenewal        Boolean       @default(false)
+  name             String        @default("")
+  phone            String        @db.VarChar(20)
+  email            String        @default("")
+  source           String        @default("ADMIN") // ADMIN, WEBSITE, APP
+  planId           Int?
+  orderId          Int?
+  subscriptionId   Int?
+  leadId           Int?
+  userId           Int?
+  createdById      Int?
+  gatewayLinkId    String?       @unique @db.VarChar(64)
+  gatewayPaymentId String?       @db.VarChar(64)
+  linkUrl          String        @default("")
+  reference        String        @default("") // UTR / receipt no. for recorded payments
+  note             String?       @db.Text
+  invoiceNo        String?       @unique @db.VarChar(40)
+  invoiceSentAt    DateTime?
+  paidAt           DateTime?
+  expiresAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  order            Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  subscription     Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  lead             Lead?         @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  user             AppUser?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdBy        Admin?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([phone])
+  @@index([createdAt])
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  EXPIRED
 }

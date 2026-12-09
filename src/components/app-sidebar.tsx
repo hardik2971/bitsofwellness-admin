@@ -65,8 +65,16 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
                 {item("/leads", "Leads", "leads")}
                 {(role === "SUPER_ADMIN" || role === "FRONT_DESK" || hasTeam) && item("/team", role === "SUPER_ADMIN" || role === "FRONT_DESK" ? "Team" : "My Team", "team")}
                 {item("/slots", "Call Slots", "calendar")}
+                {item("/payments", "Payments", "subscription")}
                 {role === "SUPER_ADMIN" && item("/manage/message-templates", "Message Templates", "message")}
               </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+        {!crm && (
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>{item("/payments", "Payments", "subscription")}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         )}

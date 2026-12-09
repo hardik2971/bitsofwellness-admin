@@ -7,14 +7,14 @@ export const dynamic = "force-dynamic"
 const order = [{ sortOrder: "asc" as const }, { id: "asc" as const }]
 
 /**
- * Website content managed in the admin: blog, FAQs, coaches and success stories.
+ * Website content managed in the admin: blog, FAQs, coaches, success stories and plan prices.
  * The website caches this for a few minutes and falls back to its built-in copy.
  */
 export const GET = handle(async (req: Request) => {
   assertAppKey(req)
   const url = (v: string) => (v ? absoluteUrl(req, v) : "")
 
-  const [posts, faqs, coaches, stories] = await Promise.all([
+  const [posts, faqs, coaches, stories, plans] = await Promise.all([
     prisma.blogPost.findMany({ where: { isActive: true, publishedAt: { lte: new Date() } }, orderBy: { publishedAt: "desc" } }),
     prisma.faq.findMany({ where: { isActive: true }, orderBy: order }),
     prisma.dietitian.findMany({ where: { isActive: true, showOnWebsite: true }, orderBy: order }),
@@ -23,6 +23,7 @@ export const GET = handle(async (req: Request) => {
       where: { showOnWebsite: true, slug: { not: null } },
       orderBy: [{ publishedAt: "desc" }, ...order],
     }),
+    prisma.plan.findMany({ where: { isActive: true }, orderBy: order }),
   ])
 
   return Response.json({
@@ -40,6 +41,16 @@ export const GET = handle(async (req: Request) => {
       views: p.views,
       content: p.content,
       publishedAt: p.publishedAt,
+    })),
+    // Plans customers can buy online (prices come from Store → Plans).
+    plans: plans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      durationLabel: p.durationLabel,
+      price: p.price,
+      mrp: p.mrp,
+      recommended: p.isRecommended,
+      features: Array.isArray(p.features) ? (p.features as unknown[]).map(String) : [],
     })),
     faqs: faqs.map((f) => ({ q: f.question, a: f.answer, category: f.category })),
     coaches: coaches.map((c) => ({

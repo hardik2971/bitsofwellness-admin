@@ -28,6 +28,7 @@ const KIND_LABEL: Record<string, string> = {
   CALL: "Call",
   WHATSAPP: "WhatsApp",
   SLOT: "Call slot",
+  PAYMENT: "Payment",
 }
 
 export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
@@ -87,7 +88,16 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         title={lead.name || "Unnamed lead"}
         description={`Lead #${lead.id} · ${lead.assignedTo ? `${lead.assignedTo.name} (${roleLabel(lead.assignedTo.role)})${lead.assignStatus === "PENDING" ? ", not accepted yet" : ""}` : "Unassigned"}`}
         icon="leads"
-        actions={<Badge className={LEAD_STATUS_COLORS[lead.status]}>{LEAD_STATUS_LABELS[lead.status]}</Badge>}
+        actions={
+          <>
+            <Badge className={LEAD_STATUS_COLORS[lead.status]}>{LEAD_STATUS_LABELS[lead.status]}</Badge>
+            <Button size="sm" asChild>
+              <Link href={`/payments?${new URLSearchParams({ new: "1", leadId: String(lead.id), name: lead.name, phone: lead.phone, email: lead.email })}`}>
+                Request payment
+              </Link>
+            </Button>
+          </>
+        }
       />
 
       <div className="grid gap-4 lg:grid-cols-3">
