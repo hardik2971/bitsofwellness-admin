@@ -37,6 +37,8 @@ import {
   Calendar03Icon,
   WhatsappIcon,
   Download04Icon,
+  Video01Icon,
+  Notification03Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type HugeiconsIconProps } from "@hugeicons/react"
 
@@ -78,6 +80,8 @@ export const RESOURCE_ICONS = {
   calendar: Calendar03Icon,
   message: WhatsappIcon,
   download: Download04Icon,
+  video: Video01Icon,
+  push: Notification03Icon,
 } as const
 
 export type IconName = keyof typeof RESOURCE_ICONS

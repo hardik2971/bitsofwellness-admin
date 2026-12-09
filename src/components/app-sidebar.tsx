@@ -19,7 +19,10 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { RESOURCE_GROUPS, RESOURCES } from "@/lib/resources"
-import { canCoach, canManageContent, canManageLive, canUseClients, canUseCrm, type Role } from "@/lib/roles"
+import { canCoach, canManageContent, canManageLive, canSendPush, canUseClients, canUseCrm, type Role } from "@/lib/roles"
+
+// Shown in the Coaching group for staff who have it, instead of in the content groups.
+const COACHING_RESOURCES = ["live-sessions", "videos"]
 
 export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) {
   const content = canManageContent(role)
@@ -66,6 +69,7 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
                 {item("/inbox", "Chats", "comment")}
                 {item("/support", "Support Queue", "request")}
                 {canManageLive(role) && item("/manage/live-sessions", "Live Sessions", "calendar")}
+                {canManageLive(role) && item("/manage/videos", "Bites TV Videos", "video")}
                 {canCoach(role) && item("/coach-profile", "My Coach Profile", "star")}
               </SidebarMenu>
             </SidebarGroupContent>
@@ -97,7 +101,7 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
             <SidebarGroupLabel>{group}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {RESOURCES.filter((r) => r.group === group && (r.key !== "live-sessions" || !canUseClients(role))).map((r) => item(`/manage/${r.key}`, r.title, r.icon))}
+                {RESOURCES.filter((r) => r.group === group && (!COACHING_RESOURCES.includes(r.key) || !canUseClients(role))).map((r) => item(`/manage/${r.key}`, r.title, r.icon))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -106,6 +110,7 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
           <SidebarGroupLabel>System</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
+              {canSendPush(role) && item("/push", "Push Notifications", "push")}
               {content && item("/settings", "App Settings", "settings")}
               {role === "SUPER_ADMIN" && item("/admins", "Staff & Roles", "admins")}
               {!content && item("/account", "My Account", "admins")}

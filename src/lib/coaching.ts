@@ -5,6 +5,7 @@ import type { ChatMessage, DietPlan, MealLog, Prisma, Request as ClientRequest }
 import { HttpError } from "./auth"
 import { teamIds } from "./crm"
 import { prisma } from "./db"
+import { notifyUser } from "./push"
 import { COACH_ROLES, OPEN_REQUEST_STATUSES, seesAllClients } from "./roles"
 import type { SessionPayload } from "./session"
 
@@ -57,6 +58,7 @@ export async function assignCoach(userId: number, coachId: number | null) {
         body: `Hi ${first}! I'm ${coach.name}, your Bitsofwellness coach. Message me here any time, share your meals in the Meal log, and I'll send your diet plan shortly.`,
       },
     })
+    notifyUser(userId, { title: "Meet your coach", body: `${coach.name} is your Bitsofwellness coach. Say hello!`, link: "chat" })
   }
   return updated
 }

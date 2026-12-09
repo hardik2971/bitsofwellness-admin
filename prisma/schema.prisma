@@ -37,12 +37,13 @@ model Admin {
   payments       Payment[]
 
   // Coaching workspace (Phase 4)
-  clients          AppUser[]     @relation("Coach")
+  clients          AppUser[]      @relation("Coach")
   coachProfile     Dietitian?
   chatMessages     ChatMessage[]
   dietPlans        DietPlan[]
   mealReviews      MealLog[]
-  assignedRequests Request[]     @relation("RequestAssignee")
+  assignedRequests Request[]      @relation("RequestAssignee")
+  pushCampaigns    PushCampaign[]
 
   @@index([managerId])
 }
@@ -193,6 +194,7 @@ model AppUser {
   chatMessages ChatMessage[]
   dietPlans    DietPlan[]
   mealLogs     MealLog[]
+  pushTokens   PushToken[]
 
   @@index([coachId])
 }
@@ -836,4 +838,53 @@ model LiveSession {
   updatedAt    DateTime @updatedAt
 
   @@index([startsAt])
+}
+
+// ---------- Bites TV & push notifications (Phase 5) ----------
+
+model Video {
+  id            Int      @id @default(autoincrement())
+  title         String
+  description   String   @db.Text
+  category      String   @default("Workouts")
+  url           String   @db.VarChar(500)
+  thumbnail     String   @default("") @db.VarChar(500)
+  durationLabel String   @default("") @db.VarChar(10)
+  membersOnly   Boolean  @default(false)
+  isFeatured    Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  views         Int      @default(0)
+  publishedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isActive, category])
+}
+
+/// An FCM registration token for one app install.
+model PushToken {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  token      String   @unique @db.VarChar(255)
+  platform   String   @default("android") @db.VarChar(10)
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  user       AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A push notification staff sent from the admin (history).
+model PushCampaign {
+  id          Int      @id @default(autoincrement())
+  title       String
+  body        String   @db.VarChar(500)
+  audience    String   @db.VarChar(20)
+  link        String   @default("") @db.VarChar(20)
+  sent        Int      @default(0)
+  failed      Int      @default(0)
+  createdById Int?
+  createdAt   DateTime @default(now())
+  createdBy   Admin?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
 }

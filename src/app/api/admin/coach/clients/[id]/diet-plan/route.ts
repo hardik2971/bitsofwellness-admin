@@ -4,6 +4,7 @@ import { handle } from "@/lib/api"
 import { assertAdmin } from "@/lib/auth"
 import { clientFor, parseDay } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
+import { notifyUser } from "@/lib/push"
 import { canCoach } from "@/lib/roles"
 
 const body = z.object({
@@ -43,5 +44,6 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/admin/co
       },
     })
   }
+  notifyUser(client.id, { title: "Your diet plan is ready", body: `${session.name} shared "${plan.title}" with you.`, link: "plan" })
   return Response.json({ id: plan.id }, { status: 201 })
 })

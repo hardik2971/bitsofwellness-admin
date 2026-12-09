@@ -246,6 +246,7 @@ async function main() {
     { group: "Payments & Invoices", key: "invoice.prefix", value: "BOW", label: "Invoice number prefix" },
     { group: "Payments & Invoices", key: "invoice.footer", value: "Thank you for choosing Bitsofwellness!", label: "Note at the bottom of invoices" },
     { group: "Payments & Invoices", key: "payments.linkExpiryDays", value: "7", label: "Payment links expire after (days)" },
+    { group: "Bites TV", key: "videos.categories", value: "Workouts, Yoga, Recipes, Nutrition, Success stories, Live replays", label: "Video categories, in order (comma separated)" },
   ]
   let added = 0
   for (const s of settings) {

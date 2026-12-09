@@ -4,7 +4,8 @@ import { handle } from "@/lib/api"
 import { assertAdmin, HttpError } from "@/lib/auth"
 import { clientScope } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
-import { canCoach, MEAL_RATINGS } from "@/lib/roles"
+import { notifyUser } from "@/lib/push"
+import { canCoach, MEAL_LABELS, MEAL_RATING_LABELS, MEAL_RATINGS } from "@/lib/roles"
 
 const body = z.object({
   feedback: z.string().trim().max(1000).default(""),
@@ -23,5 +24,7 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/admin/c
     where: { id },
     data: { feedback: input.feedback, rating: input.rating, reviewedById: session.adminId, reviewedAt: new Date() },
   })
+  const verdict = [input.rating ? MEAL_RATING_LABELS[input.rating] : "", input.feedback].filter(Boolean).join(" · ")
+  notifyUser(meal.userId, { title: `Your coach reviewed your ${(MEAL_LABELS[meal.meal] ?? "meal").toLowerCase()}`, body: verdict, link: "meals" })
   return Response.json({ ok: true })
 })

@@ -6,6 +6,7 @@ import { badRequest, handle } from "@/lib/api"
 import { assertAdmin } from "@/lib/auth"
 import { clientFor } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
+import { notifyUser } from "@/lib/push"
 import { canUseClients } from "@/lib/roles"
 
 const include = { sender: { select: { name: true } } } as const
@@ -48,5 +49,6 @@ export const POST = handle(async (req: Request, ctx: RouteContext<"/api/admin/co
     data: { userId: client.id, fromUser: false, senderId: session.adminId, body: input.body, imageUrl: input.imageUrl ?? "" },
     include,
   })
+  notifyUser(client.id, { title: session.name, body: input.body || "📷 Sent you a photo", link: "chat" })
   return Response.json({ message: out(m) }, { status: 201 })
 })

@@ -5,7 +5,8 @@ import { handle } from "@/lib/api"
 import { assertAdmin, HttpError } from "@/lib/auth"
 import { applyPause, requestScope } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
-import { canUseClients, LEAD_ROLES } from "@/lib/roles"
+import { notifyUser } from "@/lib/push"
+import { canUseClients, LEAD_ROLES, REQUEST_TYPE_LABELS } from "@/lib/roles"
 
 const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("assign"), assignedToId: z.number().int().positive().nullable() }),
@@ -70,5 +71,10 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/admin/c
   }
   if (!r.assignedToId && input.action !== "assign" && input.action !== "note") data.assignedTo = { connect: { id: session.adminId } }
   await prisma.request.update({ where: { id }, data })
+  if (typeof data.reply === "string" && data.reply) {
+    const what = (REQUEST_TYPE_LABELS[r.type] ?? "request").toLowerCase()
+    const title = data.status === "APPROVED" ? `Your ${what} was approved` : data.status === "REJECTED" ? `Update on your ${what}` : `Reply to your ${what}`
+    notifyUser(r.userId, { title, body: data.reply, link: "requests" })
+  }
   return Response.json({ ok: true })
 })

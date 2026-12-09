@@ -147,3 +147,23 @@ export const MEAL_LABELS: Record<string, string> = {
 
 export const MEAL_RATINGS = ["GREAT", "OK", "IMPROVE"] as const
 export const MEAL_RATING_LABELS: Record<string, string> = { GREAT: "Great choice", OK: "Okay", IMPROVE: "Needs a change" }
+
+// ---------- Push notifications (Phase 5) ----------
+
+/** Sends broadcast push notifications. */
+export const canSendPush = (r: string) => canManageContent(r) || r === "SUPPORT"
+
+export const PUSH_LINKS = ["chat", "meals", "plan", "requests", "live", "videos", "video", "pro", "notifications", "store"] as const
+export const PUSH_LINK_LABELS: Record<string, string> = {
+  "": "Just open the app",
+  chat: "Chat with coach",
+  meals: "Meal log",
+  plan: "Diet plan",
+  requests: "My requests",
+  live: "Live sessions",
+  videos: "Bites TV",
+  video: "A specific video",
+  pro: "Plans (buy / renew)",
+  notifications: "Notifications list",
+  store: "Store",
+}
