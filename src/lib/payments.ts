@@ -6,6 +6,7 @@ import type { Payment, Prisma } from "@prisma/client"
 
 import { userForPhone } from "./app-api"
 import { HttpError } from "./auth"
+import { autoAssignCoach } from "./coaching"
 import { logActivity } from "./crm"
 import { prisma } from "./db"
 import { buildInvoicePdf } from "./invoice"
@@ -320,8 +321,14 @@ export async function markPaid(
           ...(lead.assignStatus === "PENDING" ? { assignStatus: "ACCEPTED" } : {}),
         },
       })
+      if (payment.purpose === "PLAN" && payment.userId) await autoAssignCoach(payment.userId, lead.assignedToId).catch((e) => console.error("coach assign failed", e))
       await logActivity(lead.id, how.byAdminId ?? null, "PAYMENT", `₹${payment.amount} received (${methodLabel(payment.method, payment.reference)}) for ${payment.description}. Invoice ${payment.invoiceNo}.`)
     }
+  }
+
+  // Every plan buyer gets a coach (the lead's dietitian, if a dietitian sold it). Done above when there is a lead.
+  if (payment.purpose === "PLAN" && payment.userId && !payment.leadId) {
+    await autoAssignCoach(payment.userId).catch((e) => console.error("coach assign failed", e))
   }
 
   if (payment.email && mailConfigured()) {

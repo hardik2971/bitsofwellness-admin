@@ -36,6 +36,14 @@ model Admin {
   slots          CallSlot[]
   payments       Payment[]
 
+  // Coaching workspace (Phase 4)
+  clients          AppUser[]     @relation("Coach")
+  coachProfile     Dietitian?
+  chatMessages     ChatMessage[]
+  dietPlans        DietPlan[]
+  mealReviews      MealLog[]
+  assignedRequests Request[]     @relation("RequestAssignee")
+
   @@index([managerId])
 }
 
@@ -176,6 +184,17 @@ model AppUser {
   spinWins         SpinWin[]
   leads            Lead[]
   payments         Payment[]
+
+  // Coaching (Phase 4)
+  coachId      Int?
+  coach        Admin?        @relation("Coach", fields: [coachId], references: [id], onDelete: SetNull)
+  coachSince   DateTime?
+  sessions     AppSession[]
+  chatMessages ChatMessage[]
+  dietPlans    DietPlan[]
+  mealLogs     MealLog[]
+
+  @@index([coachId])
 }
 
 model WeightLog {
@@ -249,6 +268,8 @@ model Subscription {
   updatedAt     DateTime           @updatedAt
   user          AppUser?           @relation(fields: [userId], references: [id], onDelete: SetNull)
   payments      Payment[]
+  pausedFrom    DateTime?
+  pausedUntil   DateTime?
 
   @@index([userId])
 }
@@ -276,7 +297,17 @@ model Request {
   updatedAt DateTime      @updatedAt
   user      AppUser?      @relation(fields: [userId], references: [id], onDelete: SetNull)
 
+  // Client requests & support queue (Phase 4)
+  attachmentUrl String    @default("") @db.VarChar(500)
+  reply         String    @default("") @db.VarChar(1000)
+  data          Json?
+  assignedToId  Int?
+  assignedTo    Admin?    @relation("RequestAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  resolvedAt    DateTime?
+
   @@index([userId])
+  @@index([assignedToId])
+  @@index([type, status])
 }
 
 enum RequestType {
@@ -286,11 +317,18 @@ enum RequestType {
   LIVE_CLASS
   HEALTH_TEST
   ASSESSMENT
+  WEIGHT_UPDATE
+  PAUSE_PLAN
+  MEDICAL_REPORT
+  SUPPORT
 }
 
 enum RequestStatus {
   NEW
   CONTACTED
+  IN_PROGRESS
+  APPROVED
+  REJECTED
   CLOSED
 }
 
@@ -363,6 +401,10 @@ model Dietitian {
   sortOrder     Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  // The staff account that edits this profile (Phase 4)
+  adminId Int?   @unique
+  admin   Admin? @relation(fields: [adminId], references: [id], onDelete: SetNull)
 }
 
 model Review {
@@ -699,4 +741,99 @@ enum PaymentStatus {
   FAILED
   CANCELLED
   EXPIRED
+}
+
+// ---------- Coaching workspace (Phase 4) ----------
+
+/// A signed-in app install. Only the SHA-256 of the token is stored.
+model AppSession {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  tokenHash  String   @unique @db.VarChar(64)
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  user       AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// One chat thread per client, shared by their coach and the support team.
+model ChatMessage {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  fromUser  Boolean
+  senderId  Int?
+  body      String    @db.Text
+  imageUrl  String    @default("") @db.VarChar(500)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      AppUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sender    Admin?    @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, id])
+  @@index([fromUser, readAt])
+}
+
+model DietPlan {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  createdById Int?
+  title       String    @default("Diet plan")
+  notes       String    @db.Text
+  meals       Json
+  startsOn    DateTime  @db.Date
+  endsOn      DateTime? @db.Date
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        AppUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy   Admin?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([userId, isActive])
+}
+
+enum MealType {
+  BREAKFAST
+  MID_MORNING
+  LUNCH
+  EVENING_SNACK
+  DINNER
+  OTHER
+}
+
+model MealLog {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  day          DateTime  @db.Date
+  meal         MealType
+  description  String    @db.VarChar(500)
+  photoUrl     String    @default("") @db.VarChar(500)
+  calories     Int?
+  feedback     String    @default("") @db.VarChar(1000)
+  rating       String    @default("") @db.VarChar(16)
+  reviewedById Int?
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  user         AppUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy   Admin?    @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, day])
+  @@index([reviewedAt])
+}
+
+model LiveSession {
+  id           Int      @id @default(autoincrement())
+  title        String
+  description  String   @db.Text
+  hostName     String   @default("")
+  image        String   @default("")
+  startsAt     DateTime
+  durationMins Int      @default(45)
+  joinUrl      String   @db.VarChar(500)
+  membersOnly  Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([startsAt])
 }

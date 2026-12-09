@@ -24,11 +24,18 @@ function detectImageExt(b: Buffer): string | null {
   return null
 }
 
-export async function saveUpload(file: File): Promise<string> {
-  if (file.size > MAX_UPLOAD_BYTES) throw new Error("Image must be 5 MB or smaller")
+export const MAX_PDF_BYTES = 10 * 1024 * 1024
+
+/** Saves an image (or, with allowPdf, a PDF such as a medical report) and returns its URL. */
+export async function saveUpload(file: File, { allowPdf = false } = {}): Promise<string> {
+  if (file.size > (allowPdf ? MAX_PDF_BYTES : MAX_UPLOAD_BYTES)) {
+    throw new Error(allowPdf ? "Files must be 10 MB or smaller" : "Image must be 5 MB or smaller")
+  }
   const data = Buffer.from(await file.arrayBuffer())
-  const ext = detectImageExt(data)
-  if (!ext) throw new Error("Only JPG, PNG, WEBP or GIF images are allowed")
+  const isPdf = allowPdf && data.toString("ascii", 0, 5) === "%PDF-"
+  const ext = isPdf ? ".pdf" : detectImageExt(data)
+  if (!ext) throw new Error(allowPdf ? "Only JPG, PNG, WEBP, GIF or PDF files are allowed" : "Only JPG, PNG, WEBP or GIF images are allowed")
+  if (!isPdf && data.length > MAX_UPLOAD_BYTES) throw new Error("Image must be 5 MB or smaller")
 
   const month = new Date().toISOString().slice(0, 7) // 2026-10
   const name = `${crypto.randomBytes(12).toString("hex")}${ext}`
@@ -62,4 +69,5 @@ export const MIME_BY_EXT: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".gif": "image/gif",
+  ".pdf": "application/pdf",
 }

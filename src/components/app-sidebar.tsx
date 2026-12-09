@@ -19,7 +19,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { RESOURCE_GROUPS, RESOURCES } from "@/lib/resources"
-import { canManageContent, canUseCrm, type Role } from "@/lib/roles"
+import { canCoach, canManageContent, canManageLive, canUseClients, canUseCrm, type Role } from "@/lib/roles"
 
 export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) {
   const content = canManageContent(role)
@@ -57,6 +57,20 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
             </SidebarGroupContent>
           </SidebarGroup>
         )}
+        {canUseClients(role) && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Coaching</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {item("/clients", role === "DIETITIAN" || role === "SUB_DIETITIAN" ? "My Clients" : "Clients", "doctor")}
+                {item("/inbox", "Chats", "comment")}
+                {item("/support", "Support Queue", "request")}
+                {canManageLive(role) && item("/manage/live-sessions", "Live Sessions", "calendar")}
+                {canCoach(role) && item("/coach-profile", "My Coach Profile", "star")}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
         {crm && (
           <SidebarGroup>
             <SidebarGroupLabel>Sales CRM</SidebarGroupLabel>
@@ -83,7 +97,7 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
             <SidebarGroupLabel>{group}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {RESOURCES.filter((r) => r.group === group).map((r) => item(`/manage/${r.key}`, r.title, r.icon))}
+                {RESOURCES.filter((r) => r.group === group && (r.key !== "live-sessions" || !canUseClients(role))).map((r) => item(`/manage/${r.key}`, r.title, r.icon))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

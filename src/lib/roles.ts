@@ -83,3 +83,67 @@ export const LEAD_SOURCE_LABELS: Record<string, string> = {
   SOCIAL: "Social media",
   OTHER: "Other",
 }
+
+// ---------- Coaching workspace (Phase 4) ----------
+
+export const COACH_ROLES: Role[] = ["DIETITIAN", "SUB_DIETITIAN"]
+
+/** Works with paying clients: chat, diet plans, meal reviews. */
+export const canCoach = (r: string) => r === "SUPER_ADMIN" || r === "DIETITIAN" || r === "SUB_DIETITIAN"
+
+/** Sees every client and every request, and can (re)assign coaches. */
+export const seesAllClients = (r: string) => r === "SUPER_ADMIN" || r === "SUPPORT" || r === "FRONT_DESK"
+
+/** The client workspace and inbox. */
+export const canUseClients = (r: string) => canCoach(r) || seesAllClients(r)
+
+/** Schedules live sessions. */
+export const canManageLive = (r: string) => canManageContent(r) || canCoach(r)
+
+export const CLIENT_REQUEST_TYPES = ["WEIGHT_UPDATE", "PAUSE_PLAN", "MEDICAL_REPORT", "SUPPORT"] as const
+
+export const REQUEST_TYPE_LABELS: Record<string, string> = {
+  CALLBACK: "Call-back",
+  WHATSAPP: "WhatsApp",
+  CONSULTATION: "Consultation",
+  LIVE_CLASS: "Live class",
+  HEALTH_TEST: "Health test",
+  ASSESSMENT: "Assessment",
+  WEIGHT_UPDATE: "Weight update",
+  PAUSE_PLAN: "Pause plan",
+  MEDICAL_REPORT: "Medical report",
+  SUPPORT: "Support ticket",
+}
+
+export const REQUEST_STATUS_LABELS: Record<string, string> = {
+  NEW: "New",
+  CONTACTED: "Contacted",
+  IN_PROGRESS: "In progress",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  CLOSED: "Closed",
+}
+
+export const REQUEST_STATUS_COLORS: Record<string, string> = {
+  NEW: "bg-sky-100 text-sky-800",
+  CONTACTED: "bg-amber-100 text-amber-800",
+  IN_PROGRESS: "bg-amber-100 text-amber-800",
+  APPROVED: "bg-primary/10 text-primary",
+  REJECTED: "bg-red-100 text-red-800",
+  CLOSED: "bg-muted text-muted-foreground",
+}
+
+export const OPEN_REQUEST_STATUSES = ["NEW", "CONTACTED", "IN_PROGRESS"] as const
+
+export const MEAL_TYPES = ["BREAKFAST", "MID_MORNING", "LUNCH", "EVENING_SNACK", "DINNER", "OTHER"] as const
+export const MEAL_LABELS: Record<string, string> = {
+  BREAKFAST: "Breakfast",
+  MID_MORNING: "Mid-morning",
+  LUNCH: "Lunch",
+  EVENING_SNACK: "Evening snack",
+  DINNER: "Dinner",
+  OTHER: "Other",
+}
+
+export const MEAL_RATINGS = ["GREAT", "OK", "IMPROVE"] as const
+export const MEAL_RATING_LABELS: Record<string, string> = { GREAT: "Great choice", OK: "Okay", IMPROVE: "Needs a change" }

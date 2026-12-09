@@ -26,7 +26,8 @@ export async function requireAdmin(allowed?: (role: string) => boolean) {
 }
 
 /** Where each role lands after signing in. */
-export const homeFor = (role: string) => (canManageContent(role) ? "/dashboard" : "/leads")
+export const homeFor = (role: string) =>
+  canManageContent(role) ? "/dashboard" : role === "SUB_DIETITIAN" ? "/clients" : role === "SUPPORT" ? "/support" : "/leads"
 
 export class HttpError extends Error {
   constructor(

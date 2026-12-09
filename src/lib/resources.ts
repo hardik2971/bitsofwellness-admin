@@ -1,6 +1,8 @@
 // Declarative description of every admin module. Shared by the generic list/edit UI
 // (client) and the generic CRUD API (server), so it must stay free of server imports.
 
+import { canManageContent, canManageLive } from "./roles"
+
 export type FieldType =
   | "text"
   | "textarea"
@@ -51,7 +53,11 @@ export type Resource = {
   imageField?: string
   /** Optional link from a row to a custom detail page. */
   detailHref?: (id: number) => string
+  /** Who may open it. Default: content roles (super admin, editor). */
+  allow?: (role: string) => boolean
 }
+
+export const canOpenResource = (r: Resource, role: string) => (r.allow ?? canManageContent)(role)
 
 const active: Field = { name: "isActive", label: "Visible in app", type: "boolean", default: true }
 const sort: Field = { name: "sortOrder", label: "Sort order", type: "int", default: 0, help: "Lower numbers show first" }
@@ -386,6 +392,31 @@ export const RESOURCES: Resource[] = [
     orderBy: [{ publishedAt: "desc" }],
   },
   {
+    key: "live-sessions",
+    model: "liveSession",
+    title: "Live Sessions",
+    singular: "Live session",
+    group: "Engagement",
+    icon: "calendar",
+    description: "Live classes and webinars in the app. The join button appears 15 minutes before the start. Members-only sessions need an active plan.",
+    allow: canManageLive,
+    fields: [
+      { name: "title", label: "Title", type: "text", required: true, placeholder: "Morning yoga for beginners" },
+      { name: "description", label: "Description", type: "textarea", required: true },
+      { name: "hostName", label: "Host", type: "text", placeholder: "Dt. Mansi Mistry" },
+      { name: "image", label: "Cover image", type: "image" },
+      { name: "startsAt", label: "Starts at", type: "datetime", required: true },
+      { name: "durationMins", label: "Length (minutes)", type: "int", required: true, default: 45 },
+      { name: "joinUrl", label: "Join link (Zoom / Meet / YouTube Live)", type: "text", required: true, placeholder: "https://zoom.us/j/..." },
+      { name: "membersOnly", label: "Members only (active plan)", type: "boolean", default: false },
+      { ...active, label: "Show in app" },
+    ],
+    columns: ["title", "hostName", "startsAt", "membersOnly", "isActive"],
+    searchFields: ["title", "hostName"],
+    orderBy: [{ startsAt: "desc" }],
+    imageField: "image",
+  },
+  {
     key: "assessment",
     model: "assessmentQuestion",
     title: "Health Assessment",
@@ -530,14 +561,14 @@ export const RESOURCES: Resource[] = [
     description: "Call-backs, consultations (app + website), live class joins, health test bookings and health assessment results.",
     canCreate: false,
     fields: [
-      { name: "type", label: "Type", type: "select", readOnly: true, options: enumOpts("CALLBACK", "WHATSAPP", "CONSULTATION", "LIVE_CLASS", "HEALTH_TEST", "ASSESSMENT") },
+      { name: "type", label: "Type", type: "select", readOnly: true, options: enumOpts("CALLBACK", "WHATSAPP", "CONSULTATION", "LIVE_CLASS", "HEALTH_TEST", "ASSESSMENT", "WEIGHT_UPDATE", "PAUSE_PLAN", "MEDICAL_REPORT", "SUPPORT") },
       { name: "source", label: "From", type: "select", readOnly: true, options: enumOpts("APP", "WEBSITE") },
       { name: "name", label: "Name", type: "text", readOnly: true },
       { name: "phone", label: "Phone", type: "text", readOnly: true },
       { name: "email", label: "Email", type: "text", readOnly: true },
       { name: "subject", label: "Subject", type: "text", readOnly: true },
       { name: "details", label: "Details", type: "textarea", readOnly: true },
-      { name: "status", label: "Status", type: "select", required: true, options: enumOpts("NEW", "CONTACTED", "CLOSED") },
+      { name: "status", label: "Status", type: "select", required: true, options: enumOpts("NEW", "CONTACTED", "IN_PROGRESS", "APPROVED", "REJECTED", "CLOSED") },
       { name: "note", label: "Internal note", type: "textarea" },
     ],
     columns: ["type", "source", "name", "phone", "subject", "status", "createdAt"],
