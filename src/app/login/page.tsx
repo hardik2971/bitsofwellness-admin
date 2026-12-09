@@ -6,6 +6,17 @@ import { LoginForm } from "./login-form"
 
 export const metadata: Metadata = { title: "Sign in" }
 
+/**
+ * Optional "demo login" box under the form, for showing the panel to clients or testers.
+ * Off unless both DEMO_LOGIN_EMAIL and DEMO_LOGIN_PASSWORD are set: anyone who opens this
+ * page can sign in with them, so point them at a low-privilege account and remove them when done.
+ */
+function demoLogin() {
+  const email = process.env.DEMO_LOGIN_EMAIL?.trim()
+  const password = process.env.DEMO_LOGIN_PASSWORD?.trim()
+  return email && password ? { email, password, label: process.env.DEMO_LOGIN_LABEL?.trim() || "Demo account" } : null
+}
+
 export default function LoginPage() {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
@@ -33,7 +44,7 @@ export default function LoginPage() {
             <p className="text-muted-foreground">Sign in to the admin panel.</p>
           </div>
           <Suspense>
-            <LoginForm />
+            <LoginForm demo={demoLogin()} />
           </Suspense>
         </div>
       </div>

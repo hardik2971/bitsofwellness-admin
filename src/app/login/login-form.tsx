@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-export function LoginForm() {
+type Demo = { email: string; password: string; label: string }
+
+export function LoginForm({ demo }: { demo?: Demo | null }) {
   const router = useRouter()
   const next = useSearchParams().get("next")
   const [email, setEmail] = useState("")
@@ -83,6 +85,28 @@ export function LoginForm() {
       <Button type="submit" className="h-11 w-full text-base" disabled={loading}>
         {loading ? "Signing in…" : "Sign in"}
       </Button>
+      {demo && (
+        <button
+          type="button"
+          onClick={() => {
+            setEmail(demo.email)
+            setPassword(demo.password)
+            setError("")
+          }}
+          className="hover:border-primary hover:bg-primary/5 w-full rounded-lg border border-dashed p-3 text-left text-sm transition-colors"
+        >
+          <span className="flex items-center justify-between">
+            <span className="font-medium">{demo.label}</span>
+            <span className="text-primary text-xs font-medium">Click to fill</span>
+          </span>
+          <span className="text-muted-foreground mt-1 block">
+            Email: <span className="text-foreground font-mono">{demo.email}</span>
+          </span>
+          <span className="text-muted-foreground block">
+            Password: <span className="text-foreground font-mono">{demo.password}</span>
+          </span>
+        </button>
+      )}
     </form>
   )
 }
