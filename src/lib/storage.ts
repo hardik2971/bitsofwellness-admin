@@ -40,9 +40,9 @@ export async function saveUpload(file: File, { allowPdf = false } = {}): Promise
   const month = new Date().toISOString().slice(0, 7) // 2026-10
   const name = `${crypto.randomBytes(12).toString("hex")}${ext}`
 
-  // On Vercel the disk is temporary, so uploads go to Vercel Blob (set BLOB_READ_WRITE_TOKEN
-  // by connecting a Blob store to the project). The stored value is then a full https URL.
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
+  // On Vercel the disk is temporary, so uploads go to Vercel Blob (connect a Blob
+  // store to the project: that sets a token or, on newer stores, a store ID). The stored value is then a full https URL.
+  if (process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID) {
     const blob = await put(`uploads/${month}/${name}`, data, {
       access: "public",
       contentType: MIME_BY_EXT[ext],
