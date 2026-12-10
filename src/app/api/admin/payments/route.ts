@@ -21,6 +21,7 @@ const body = z.object({
   method: z.enum(["CASH", "UPI", "BANK", "CARD"]).optional(),
   reference: z.string().trim().max(120).default(""),
   note: z.string().trim().max(1000).default(""),
+  code: z.string().trim().max(40).default(""), // Spin & Win code the customer gives
 })
 
 /** Sends a payment link, or records money already received. */

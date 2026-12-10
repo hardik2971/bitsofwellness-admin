@@ -5,6 +5,7 @@ import { assertAdmin, HttpError } from "@/lib/auth"
 import { demoHidden, demoParams, demoRow, isDemo } from "@/lib/demo"
 import { buildWhere, delegateFor, parseInput } from "@/lib/resource-data"
 import { canOpenResource, getResource, type Resource } from "@/lib/resources"
+import { expireOldWins } from "@/lib/spin"
 
 async function resourceOr404(key: string, opts?: { demo: boolean }) {
   const r = getResource(key)
@@ -26,6 +27,7 @@ export const GET = handle(async (req: NextRequest, ctx: RouteContext<"/api/admin
   const pageSize = Math.min(100, Math.max(5, Number(sp.get("pageSize") ?? 20) || 20))
   // The demo role sees published content only, and customer rows without personal details.
   const where = demo ? { AND: [buildWhere(resource, demoParams(resource, sp)), demoHidden(resource) ? {} : publishedOnly(resource)] } : buildWhere(resource, sp)
+  if (resource.key === "spin-wins") await expireOldWins()
   const db = delegateFor(resource)
   const [rows, total] = await Promise.all([
     db.findMany({ where, orderBy: resource.orderBy, skip: (page - 1) * pageSize, take: pageSize }),

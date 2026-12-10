@@ -15,19 +15,25 @@ function isBlank(v: unknown) {
   return v === undefined || v === null || (typeof v === "string" && v.trim() === "")
 }
 
+function inRange(field: Field, n: number) {
+  if (field.min !== undefined && n < field.min) badRequest(`${field.label} can't be less than ${field.min}`)
+  if (field.max !== undefined && n > field.max) badRequest(`${field.label} can't be more than ${field.max}`)
+  return n
+}
+
 function coerce(field: Field, raw: unknown): unknown {
   switch (field.type) {
     case "int": {
       if (isBlank(raw)) return field.required ? badRequest(`${field.label} is required`) : 0
       const n = Number(raw)
       if (!Number.isFinite(n)) badRequest(`${field.label} must be a number`)
-      return Math.round(n)
+      return inRange(field, Math.round(n))
     }
     case "float": {
       if (isBlank(raw)) return field.required ? badRequest(`${field.label} is required`) : 0
       const n = Number(raw)
       if (!Number.isFinite(n)) badRequest(`${field.label} must be a number`)
-      return n
+      return inRange(field, n)
     }
     case "boolean":
       return raw === true || raw === "true" || raw === "on" || raw === 1
@@ -84,6 +90,8 @@ export function parseInput(resource: Resource, body: Record<string, unknown>, mo
     if (value === null && mode === "create" && !field.slug) continue
     data[field.name] = value
   }
+  const problem = resource.check?.(data)
+  if (problem) badRequest(problem)
   return data
 }
 

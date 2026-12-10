@@ -248,6 +248,9 @@ model Order {
   updatedAt     DateTime    @updatedAt
   user          AppUser?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   paymentStatus String      @default("UNPAID") // UNPAID, PAID, REFUNDED
+  /// Spin & Win code used on the order: rupees off (already taken off total) and "25% OFF · BITES-7KQ4XM".
+  discount      Int         @default(0)
+  couponNote    String      @default("")
   payments      Payment[]
 
   @@index([userId])
@@ -365,17 +368,32 @@ enum RequestStatus {
   CLOSED
 }
 
-/// Spin-the-wheel prizes won in the app. The team applies them to the next order.
+enum SpinPrizeKind {
+  PERCENT
+  GIFT
+}
+
+/// Spin-the-wheel prizes won in the app. Each has its own code, used once at checkout by the winner.
+/// The prize is copied here, so later changes to the wheel don't touch codes already won.
 model SpinWin {
-  id        Int           @id @default(autoincrement())
-  userId    Int?
-  phone     String
-  label     String
-  code      String
-  status    SpinWinStatus @default(ISSUED)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  user      AppUser?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id          Int           @id @default(autoincrement())
+  userId      Int?
+  phone       String
+  rewardId    Int?
+  label       String
+  kind        SpinPrizeKind @default(PERCENT)
+  percent     Int           @default(0)
+  maxDiscount Int           @default(0)
+  code        String        @unique
+  status      SpinWinStatus @default(ISSUED)
+  expiresAt   DateTime?
+  redeemedAt  DateTime?
+  /// What it was used on, for staff: "Order BOW123" or "6 MONTHS … · BOW-2026-00012".
+  usedFor     String        @default("") @db.VarChar(255)
+  payments    Payment[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        AppUser?      @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
 }
@@ -618,13 +636,19 @@ model AssessmentQuestion {
 }
 
 model SpinReward {
-  id        Int      @id @default(autoincrement())
-  label     String
-  color     String
-  isActive  Boolean  @default(true)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          Int           @id @default(autoincrement())
+  label       String
+  color       String
+  kind        SpinPrizeKind @default(PERCENT)
+  /// PERCENT prizes: how much comes off, and the most it can be in rupees (0 = no limit).
+  percent     Int           @default(0)
+  maxDiscount Int           @default(0)
+  /// Chance of winning relative to the other prizes. 0 = shown on the wheel but never won.
+  weight      Int           @default(10)
+  isActive    Boolean       @default(true)
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 }
 
 /// Live Zone classes and Health Test packages.
@@ -749,6 +773,9 @@ model Payment {
   /// Upgrade payments: the running plan being replaced and the credit given for its unused days.
   upgradeFromId    Int?
   upgradeCredit    Int           @default(0)
+  /// Spin & Win code on this payment and the rupees it took off (amount is after the discount).
+  spinWinId        Int?
+  discount         Int           @default(0)
   name             String        @default("")
   phone            String        @db.VarChar(20)
   email            String        @default("")
@@ -771,6 +798,7 @@ model Payment {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
   order            Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  spinWin          SpinWin?      @relation(fields: [spinWinId], references: [id], onDelete: SetNull)
   subscription     Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
   lead             Lead?         @relation(fields: [leadId], references: [id], onDelete: SetNull)
   user             AppUser?      @relation(fields: [userId], references: [id], onDelete: SetNull)

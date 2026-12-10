@@ -335,6 +335,7 @@ export function NewPayment({ plans, prefill, online }: { plans: Plan[]; prefill:
   const [description, setDescription] = useState("")
   const [renewal, setRenewal] = useState(prefill?.renewal ?? false)
   const [upgrade, setUpgrade] = useState(false)
+  const [code, setCode] = useState("")
   const [name, setName] = useState(prefill?.name ?? "")
   const [phone, setPhone] = useState(prefill?.phone ?? "")
   const [email, setEmail] = useState(prefill?.email ?? "")
@@ -366,6 +367,7 @@ export function NewPayment({ plans, prefill, online }: { plans: Plan[]; prefill:
         description: purpose === "OTHER" ? description : undefined,
         isRenewal: purpose === "PLAN" && renewal && !upgrade,
         upgrade: purpose === "PLAN" && upgrade,
+        code: purpose === "PLAN" ? code : "",
         name,
         phone,
         email,
@@ -509,7 +511,12 @@ export function NewPayment({ plans, prefill, online }: { plans: Plan[]; prefill:
                       />
                       <p className="text-muted-foreground text-xs">Leave blank for the plan price, or enter a discounted price.</p>
                     </div>
-                    <div className="space-y-2 pt-6 text-sm">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="np-code">Spin &amp; Win code (optional)</Label>
+                      <Input id="np-code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="BITES-7KQ4XM" />
+                      <p className="text-muted-foreground text-xs">Takes the prize off the plan price. Only works with the winner&apos;s mobile number.</p>
+                    </div>
+                    <div className="space-y-2 text-sm sm:col-span-2">
                       <label className="flex items-center gap-2">
                         <Checkbox checked={renewal && !upgrade} disabled={upgrade} onCheckedChange={(c) => setRenewal(c === true)} /> This is a renewal
                       </label>

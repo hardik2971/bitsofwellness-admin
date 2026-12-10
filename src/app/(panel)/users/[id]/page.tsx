@@ -166,7 +166,7 @@ export default async function UserPage({ params }: PageProps<"/users/[id]">) {
                   <div>
                     <p className="font-medium">{w.label}</p>
                     <p className="text-muted-foreground text-xs">
-                      {w.code} · {formatDate(w.createdAt)}
+                      {w.code} · {w.usedFor || (w.expiresAt && w.status === "ISSUED" ? `use by ${formatDate(w.expiresAt)}` : formatDate(w.createdAt))}
                     </p>
                   </div>
                   <Cell name="status" type="select" value={w.status} />

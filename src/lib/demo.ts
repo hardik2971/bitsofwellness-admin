@@ -22,7 +22,7 @@ const CUSTOMER: Record<string, string[]> = {
   orders: ["source", "total", "status", "createdAt"],
   subscriptions: ["planName", "tier", "price", "status", "startDate"],
   requests: ["type", "source", "status", "createdAt"],
-  "spin-wins": ["label", "status", "createdAt"],
+  "spin-wins": ["label", "status", "expiresAt", "createdAt"],
   newsletter: ["isActive", "createdAt"],
   "blog-comments": ["postSlug", "status", "createdAt"],
   "contact-messages": ["status", "createdAt"],

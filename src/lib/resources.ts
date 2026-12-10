@@ -28,6 +28,9 @@ export type Field = {
   readOnly?: boolean
   help?: string
   placeholder?: string
+  /** Limits for int and float fields. */
+  min?: number
+  max?: number
   /** Default for new records. */
   default?: unknown
   /** Text used as a web address: normalised to lowercase-dashes; blank is stored as NULL. */
@@ -54,6 +57,8 @@ export type Resource = {
   imageField?: string
   /** Optional link from a row to a custom detail page. */
   detailHref?: (id: number) => string
+  /** Extra check across fields before saving; returns what's wrong, if anything. */
+  check?: (data: Record<string, unknown>) => string | null
   /** Who may open it. Default: content roles (super admin, editor). */
   allow?: (role: string) => boolean
 }
@@ -359,14 +364,22 @@ export const RESOURCES: Resource[] = [
     singular: "Reward",
     group: "Store",
     icon: "gift",
-    description: "Segments on the Spin & Win wheel.",
+    description: "Prizes on the Spin & Win wheel and the odds of each. Winners get a personal code for one plan or store order. Set how often people can spin and how long codes last in App Settings → Spin & Win.",
+    check: (d) => (d.kind === "PERCENT" && d.percent === 0 ? "Enter the discount % for this prize" : null),
     fields: [
-      { name: "label", label: "Label", type: "text", required: true, placeholder: "25% OFF" },
+      { name: "label", label: "Label on the wheel", type: "text", required: true, placeholder: "25% OFF" },
+      { name: "kind", label: "Prize", type: "select", required: true, default: "PERCENT", options: [
+        { label: "Discount", value: "PERCENT" },
+        { label: "Free gift (your team adds it to the order)", value: "GIFT" },
+      ] },
+      { name: "percent", label: "Discount %", type: "int", min: 0, max: 90, default: 10, help: "What the code really takes off, so keep it the same as the label. Not used for gifts." },
+      { name: "maxDiscount", label: "Most it can take off (₹)", type: "int", min: 0, default: 0, help: "0 = no limit. Changes apply to new wins only." },
+      { name: "weight", label: "Chance", type: "int", min: 0, max: 1000, default: 10, help: "Higher comes up more often. If all prizes add up to 100, this is the chance in %. 0 = on the wheel but never won." },
       { name: "color", label: "Segment colour", type: "color", required: true, default: "#7CB82F" },
       active,
       sort,
     ],
-    columns: ["label", "color", "isActive", "sortOrder"],
+    columns: ["label", "kind", "percent", "maxDiscount", "weight", "color", "isActive"],
     searchFields: ["label"],
     orderBy: contentOrder,
   },
@@ -558,6 +571,8 @@ export const RESOURCES: Resource[] = [
       { name: "phone", label: "Phone", type: "text", readOnly: true },
       { name: "source", label: "Placed from", type: "select", readOnly: true, options: enumOpts("APP", "WEBSITE") },
       { name: "address", label: "Delivery address", type: "textarea", readOnly: true },
+      { name: "couponNote", label: "Spin & Win code", type: "text", readOnly: true },
+      { name: "discount", label: "Discount from the code (₹)", type: "int", readOnly: true },
       { name: "total", label: "Total (₹)", type: "int", readOnly: true },
       { name: "items", label: "Items", type: "json", readOnly: true },
       { name: "status", label: "Status", type: "select", required: true, options: enumOpts("PLACED", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED") },
@@ -620,15 +635,18 @@ export const RESOURCES: Resource[] = [
     singular: "Spin win",
     group: "Customers",
     icon: "coupon",
-    description: "Prizes users won on the spin wheel. Mark them redeemed when applied to an order.",
+    description: "Prizes users won on the spin wheel. A code becomes Redeemed by itself when the winner uses it at checkout, and Expired after its last day.",
     canCreate: false,
     fields: [
       { name: "label", label: "Prize", type: "text", readOnly: true },
       { name: "code", label: "Code", type: "text", readOnly: true },
       { name: "phone", label: "Phone", type: "text", readOnly: true },
-      { name: "status", label: "Status", type: "select", required: true, options: enumOpts("ISSUED", "REDEEMED", "EXPIRED") },
+      { name: "usedFor", label: "Used for", type: "text", readOnly: true },
+      { name: "redeemedAt", label: "Used on", type: "datetime", readOnly: true },
+      { name: "expiresAt", label: "Can be used until", type: "datetime" },
+      { name: "status", label: "Status", type: "select", required: true, options: enumOpts("ISSUED", "REDEEMED", "EXPIRED"), help: "To give a code back (say, after a cancelled order), set it to Issued and check the date above is in the future." },
     ],
-    columns: ["label", "code", "phone", "status", "createdAt"],
+    columns: ["label", "code", "phone", "status", "expiresAt", "createdAt"],
     searchFields: ["code", "phone", "label"],
     orderBy: [{ createdAt: "desc" }],
   },

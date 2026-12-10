@@ -2,7 +2,7 @@ import "server-only"
 
 import crypto from "node:crypto"
 
-import type { Payment, Prisma } from "@prisma/client"
+import type { Payment, Prisma, SpinWin } from "@prisma/client"
 
 import { userForPhone } from "./app-api"
 import { HttpError } from "./auth"
@@ -12,6 +12,7 @@ import { prisma } from "./db"
 import { buildInvoicePdf } from "./invoice"
 import { mailConfigured, sendMail } from "./mail"
 import { upgradeQuote } from "./plan-tiers"
+import { discountFor, lockWin, redeemWin, usableWin } from "./spin"
 
 // ------------------------------------------------------------------ Razorpay
 
@@ -100,30 +101,39 @@ export type NewPayment = {
   leadId?: number | null
   createdById?: number | null
   note?: string
+  /** A Spin & Win code won by this phone number (plans only: store orders take it when they're placed). */
+  code?: string
+}
+
+/** A plan's price, or with `upgrade` what's left to pay after credit for the running plan. */
+export async function planPrice(p: { planId?: number | null; upgrade?: boolean; phone: string }) {
+  const plan = await prisma.plan.findFirst({ where: { id: p.planId ?? -1, isActive: true } })
+  if (!plan) throw new HttpError(400, "That plan is no longer available")
+  if (!p.upgrade) return { plan, amount: plan.price, quote: null }
+  const user = await userForPhone(p.phone)
+  const quote = await upgradeQuote(user.id, plan)
+  return { plan, amount: quote.amount, quote }
 }
 
 /** Works out what is being paid for and how much. Prices always come from the database. */
-async function resolveItem(p: NewPayment) {
+async function resolveItem(p: NewPayment, win: SpinWin | null) {
   if (p.purpose === "PLAN") {
-    const plan = await prisma.plan.findFirst({ where: { id: p.planId ?? -1, isActive: true } })
-    if (!plan) throw new HttpError(400, "That plan is no longer available")
-    if (p.upgrade) {
-      const user = await userForPhone(p.phone)
-      const q = await upgradeQuote(user.id, plan)
-      return {
-        description: `Upgrade to ${plan.durationLabel} ${plan.name}${q.credit ? ` (₹${q.credit} credit)` : ""}`.slice(0, 255),
-        amount: q.amount,
-        planId: plan.id,
-        upgradeFromId: q.from.id,
-        upgradeCredit: q.credit,
-      }
-    }
+    const { plan, amount: full, quote } = await planPrice(p)
+    const custom = !quote && p.source === "ADMIN" ? p.amount : undefined // staff may give a discount
+    if (win && custom) throw new HttpError(400, "Use either a Spin & Win code or your own price, not both")
+    const discount = win ? discountFor(win, full) : 0
+    const coupon = win ? ` (${win.label.slice(0, 60)}, code ${win.code})` : ""
+    const name = `${plan.durationLabel} ${plan.name}`
     return {
-      description: `${p.isRenewal ? "Renewal: " : ""}${plan.durationLabel} ${plan.name}`.slice(0, 255),
-      amount: p.amount && p.source === "ADMIN" ? p.amount : plan.price, // staff may give a discount
+      description:
+        (quote ? `Upgrade to ${name}${quote.credit ? ` (₹${quote.credit} credit)` : ""}` : `${p.isRenewal ? "Renewal: " : ""}${name}`).slice(0, 255 - coupon.length) + coupon,
+      amount: custom ?? full - discount,
       planId: plan.id,
+      discount,
+      ...(quote ? { upgradeFromId: quote.from.id, upgradeCredit: quote.credit } : {}),
     }
   }
+  if (win) throw new HttpError(400, "Spin & Win codes work on plans and store orders")
   if (p.purpose === "ORDER") {
     const order = await prisma.order.findUnique({ where: { id: p.orderId ?? -1 } })
     if (!order || order.phone !== p.phone) throw new HttpError(404, "Order not found")
@@ -135,17 +145,57 @@ async function resolveItem(p: NewPayment) {
   return { description: p.description.trim().slice(0, 255), amount: p.amount }
 }
 
+/** The Spin & Win prize behind the payment's code, with earlier unpaid links that used it closed. */
+async function winFor(p: NewPayment) {
+  if (!p.code?.trim()) return null
+  const win = await usableWin(p.phone, p.code)
+  await releaseOpenPayments(win.id)
+  return win
+}
+
+/** Saves the payment. With a code, only one payment at a time can hold it. */
+function savePayment(data: Prisma.PaymentUncheckedCreateInput, win: SpinWin | null) {
+  if (!win) return prisma.payment.create({ data })
+  return prisma.$transaction(async (tx) => {
+    await lockWin(tx, win.id)
+    return tx.payment.create({ data: { ...data, spinWinId: win.id } })
+  })
+}
+
+/**
+ * Closes unpaid links that hold a Spin & Win code, so the code can be used on something else
+ * (people open the payment page, go back and pick another plan).
+ */
+export async function releaseOpenPayments(spinWinId: number) {
+  const open = await prisma.payment.findMany({ where: { spinWinId, status: "PENDING" } })
+  for (const p of open) {
+    const fresh = await syncPayment(p)
+    if (fresh.status === "PAID") throw new HttpError(409, "This code has already been used")
+    if (fresh.status !== "PENDING") continue
+    // No link yet: it's being created right now, unless it has been stuck for a while.
+    if (!fresh.gatewayLinkId && Date.now() - fresh.createdAt.getTime() < 60_000) {
+      throw new HttpError(409, "A payment with this code is already open. Please try again in a minute.")
+    }
+    // If Razorpay won't close it (being paid right now), stop here rather than let the code be used twice.
+    if (fresh.gatewayLinkId) await razorpay(`/payment_links/${fresh.gatewayLinkId}/cancel`, { method: "POST" })
+    await prisma.payment.updateMany({ where: { id: fresh.id, status: "PENDING" }, data: { status: "CANCELLED" } })
+  }
+}
+
 /** Creates a Payment and its Razorpay payment link. `returnUrl` is where Razorpay sends the customer afterwards. */
 export async function createPaymentLink(p: NewPayment, returnUrl?: URL | null) {
   if (!razorpayConfigured()) throw new HttpError(503, "Online payments aren't set up yet (Razorpay keys missing)")
-  const item = await resolveItem(p)
+  const win = await winFor(p)
+  const item = await resolveItem(p, win)
   if (item.amount < 1) throw new HttpError(400, "The amount must be at least ₹1")
   const user = await userForPhone(p.phone)
   const lead = p.leadId ?? (await openLeadId(p.phone))
   const days = Math.min(30, Math.max(1, Number(await setting("payments.linkExpiryDays", "7")) || 7))
-  const expiresAt = new Date(Date.now() + days * 86_400_000)
-  const payment = await prisma.payment.create({
-    data: {
+  let expiresAt = new Date(Date.now() + days * 86_400_000)
+  // The discount ends with the code. Razorpay links need at least 15 minutes.
+  if (win?.expiresAt && win.expiresAt < expiresAt) expiresAt = new Date(Math.max(win.expiresAt.getTime(), Date.now() + 20 * 60_000))
+  const payment = await savePayment(
+    {
       ref: newRef(),
       purpose: p.purpose,
       description: item.description,
@@ -159,13 +209,15 @@ export async function createPaymentLink(p: NewPayment, returnUrl?: URL | null) {
       orderId: "orderId" in item ? item.orderId : null,
       upgradeFromId: "upgradeFromId" in item ? item.upgradeFromId : null,
       upgradeCredit: "upgradeCredit" in item ? item.upgradeCredit : 0,
+      discount: "discount" in item ? item.discount : 0,
       leadId: lead,
       userId: user.id,
       createdById: p.createdById ?? null,
       note: p.note || null,
       expiresAt,
     },
-  })
+    win,
+  )
 
   const callback = returnUrl ? new URL(returnUrl) : new URL(appReturnUrl(payment.ref))
   callback.searchParams.set("ref", payment.ref)
@@ -202,11 +254,12 @@ export async function createPaymentLink(p: NewPayment, returnUrl?: URL | null) {
 
 /** Records money received outside Razorpay (cash, UPI to our account, bank transfer, card machine). */
 export async function recordPayment(p: NewPayment & { method: string; reference?: string }) {
-  const item = await resolveItem(p)
+  const win = await winFor(p)
+  const item = await resolveItem(p, win)
   const user = await userForPhone(p.phone)
   const lead = p.leadId ?? (await openLeadId(p.phone))
-  const payment = await prisma.payment.create({
-    data: {
+  const payment = await savePayment(
+    {
       ref: newRef(),
       purpose: p.purpose,
       description: item.description,
@@ -222,12 +275,14 @@ export async function recordPayment(p: NewPayment & { method: string; reference?
       orderId: "orderId" in item ? item.orderId : null,
       upgradeFromId: "upgradeFromId" in item ? item.upgradeFromId : null,
       upgradeCredit: "upgradeCredit" in item ? item.upgradeCredit : 0,
+      discount: "discount" in item ? item.discount : 0,
       leadId: lead,
       userId: user.id,
       createdById: p.createdById ?? null,
       note: p.note || null,
     },
-  })
+    win,
+  )
   return markPaid(payment.id, { method: p.method, reference: p.reference, byAdminId: p.createdById ?? null })
 }
 
@@ -345,6 +400,7 @@ export async function markPaid(
     await prisma.order.updateMany({ where: { id: payment.orderId, status: "PLACED" }, data: { status: "CONFIRMED" } })
   }
   payment = await prisma.payment.update({ where: { id }, data })
+  if (payment.spinWinId) await redeemWin(prisma, payment.spinWinId, `${payment.description} · ${payment.invoiceNo}`)
 
   if (payment.leadId) {
     const lead = await prisma.lead.findUnique({ where: { id: payment.leadId } })

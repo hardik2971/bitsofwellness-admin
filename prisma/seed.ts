@@ -193,12 +193,12 @@ async function main() {
   ]), (data) => prisma.assessmentQuestion.createMany({ data }))
 
   await seedIfEmpty("spin rewards", () => prisma.spinReward.count(), withOrder([
-    { label: "50% OFF", color: "#E57373" },
-    { label: "5% OFF", color: "#FFFFFF" },
-    { label: "25% OFF", color: "#3F7CB8" },
-    { label: "FREE GIFT", color: "#F4C542" },
-    { label: "30% OFF", color: "#9C7AB8" },
-    { label: "10% OFF", color: "#7CB82F" },
+    { label: "50% OFF", color: "#E57373", percent: 50, weight: 2 },
+    { label: "5% OFF", color: "#FFFFFF", percent: 5, weight: 40 },
+    { label: "25% OFF", color: "#3F7CB8", percent: 25, weight: 12 },
+    { label: "FREE GIFT", color: "#F4C542", kind: "GIFT" as const, weight: 10 },
+    { label: "30% OFF", color: "#9C7AB8", percent: 30, weight: 6 },
+    { label: "10% OFF", color: "#7CB82F", percent: 10, weight: 30 },
   ]), (data) => prisma.spinReward.createMany({ data }))
 
   await seedIfEmpty("services", () => prisma.service.count(), withOrder([
@@ -227,6 +227,8 @@ async function main() {
     { group: "Store", key: "store.bannerImage", value: herbalifeBannerImage, label: "Store promo banner image" },
     { group: "Store", key: "store.freeDeliveryAbove", value: "499", label: "Free delivery above (₹)" },
     { group: "Store", key: "store.deliveryCharge", value: "49", label: "Delivery charge (₹)" },
+    { group: "Spin & Win", key: "spin.everyHours", value: "24", label: "Hours before a user can spin again" },
+    { group: "Spin & Win", key: "spin.codeValidDays", value: "7", label: "Days a won code can be used" },
     { group: "Goals", key: "goals.waterMl", value: "2000", label: "Daily water goal (ml)" },
     { group: "Goals", key: "goals.steps", value: "8000", label: "Daily steps goal" },
     { group: "Goals", key: "goals.calories", value: "1500", label: "Daily calorie budget (kcal)" },

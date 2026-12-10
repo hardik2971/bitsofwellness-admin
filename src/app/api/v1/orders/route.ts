@@ -4,6 +4,9 @@ import { badRequest, handle } from "@/lib/api"
 import { assertAppKey, PHONE_RE, phoneSchemaMessage, userForPhone } from "@/lib/app-api"
 import { callerPhone } from "@/lib/app-session"
 import { prisma } from "@/lib/db"
+import { releaseOpenPayments } from "@/lib/payments"
+import { codeNote, discountFor, lockWin, redeemWin, usableWin } from "@/lib/spin"
+import { priceCart } from "@/lib/store-orders"
 
 const body = z.object({
   phone: z.string().regex(PHONE_RE, phoneSchemaMessage),
@@ -15,47 +18,43 @@ const body = z.object({
   name: z.string().trim().max(100).optional(),
   address: z.string().trim().max(500).optional(),
   source: z.enum(["APP", "WEBSITE"]).default("APP"),
+  // A Spin & Win code won by this phone number.
+  code: z.string().trim().max(40).optional(),
 })
-
-async function setting(key: string, fallback: number) {
-  const s = await prisma.setting.findUnique({ where: { key } })
-  const n = Number(s?.value)
-  return Number.isFinite(n) ? n : fallback
-}
 
 /** Places a store order from the app or the website. Prices always come from the database, never the client. */
 export const POST = handle(async (req: Request) => {
   assertAppKey(req)
-  const { phone: claimed, items, name, address, source } = body.parse(await req.json())
+  const { phone: claimed, items, name, address, source, code } = body.parse(await req.json())
   const phone = await callerPhone(req, claimed, { publicForm: true })
-  const products = await prisma.product.findMany({
-    where: { id: { in: items.map((i) => i.productId) }, isActive: true },
-  })
-  const lines = items.map((i) => {
-    const p = products.find((x) => x.id === i.productId)
-    if (!p) badRequest(`Product ${i.productId} is no longer available`)
-    return { productId: p.id, name: p.name, qty: i.qty, price: p.price }
-  })
-  const subtotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0)
-  const freeAbove = await setting("store.freeDeliveryAbove", 499)
-  const delivery = subtotal >= freeAbove ? 0 : await setting("store.deliveryCharge", 49)
+  const { lines, subtotal, delivery } = await priceCart(items)
+  const win = code ? await usableWin(phone, code) : null
+  if (win) await releaseOpenPayments(win.id)
 
   let user = await userForPhone(phone)
   if (name && !user.name) user = await prisma.appUser.update({ where: { id: user.id }, data: { name } })
-  const order = await prisma.order.create({
-    data: {
-      orderNo: `BOW${Date.now().toString().slice(-9)}${Math.floor(Math.random() * 10)}`,
-      userId: user.id,
-      phone,
-      customerName: name || user.name,
-      address: address ?? "",
-      source,
-      items: lines,
-      total: subtotal + delivery,
-    },
-  })
+  const data = {
+    orderNo: `BOW${Date.now().toString().slice(-9)}${Math.floor(Math.random() * 10)}`,
+    userId: user.id,
+    phone,
+    customerName: name || user.name,
+    address: address ?? "",
+    source,
+    items: lines,
+    total: subtotal + delivery,
+  }
+  // The order and its code go together: either both are saved or neither is.
+  const order = win
+    ? await prisma.$transaction(async (tx) => {
+        const w = await lockWin(tx, win.id)
+        const discount = discountFor(w, subtotal)
+        const o = await tx.order.create({ data: { ...data, total: data.total - discount, discount, couponNote: codeNote(w) } })
+        await redeemWin(tx, w.id, `Order ${o.orderNo}`)
+        return o
+      })
+    : await prisma.order.create({ data })
   return Response.json(
-    { id: order.id, orderNo: order.orderNo, total: order.total, status: order.status, createdAt: order.createdAt },
+    { id: order.id, orderNo: order.orderNo, discount: order.discount, total: order.total, status: order.status, createdAt: order.createdAt },
     { status: 201 },
   )
 })
