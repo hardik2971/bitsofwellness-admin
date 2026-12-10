@@ -17,7 +17,7 @@ import { toast } from "sonner"
 
 import { Cell } from "@/components/cell"
 import { PageHeader } from "@/components/page-header"
-import { ResourceForm, toFormValues, toPayload, type FormValues } from "@/components/resource-form"
+import { ResourceForm, toFormValues, missingFields, toPayload, type FormValues } from "@/components/resource-form"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -64,6 +64,8 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
   const [creating, setCreating] = useState(false)
   const [values, setValues] = useState<FormValues>({})
   const [saving, setSaving] = useState(false)
+  // Why the last save didn't go through. Stays by the Save button until it is fixed.
+  const [saveError, setSaveError] = useState<{ missing: boolean; text: string } | null>(null)
   const [deleting, setDeleting] = useState<Row | null>(null)
 
   useEffect(() => {
@@ -104,11 +106,13 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
 
   const sheetOpen = creating || editing !== null
   const openCreate = () => {
+    setSaveError(null)
     setValues(toFormValues(resource.fields))
     setEditing(null)
     setCreating(true)
   }
   const openEdit = (row: Row) => {
+    setSaveError(null)
     setValues(toFormValues(resource.fields, row))
     setCreating(false)
     setEditing(row)
@@ -118,7 +122,18 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
     setEditing(null)
   }
 
+  const missing = missingFields(resource.fields, values)
+  const errorText = saveError?.missing
+    ? missing.length > 0 && `Not saved yet. Please fill in: ${missing.map((f) => f.label).join(", ")}`
+    : saveError?.text
+
   async function save() {
+    if (missing.length) {
+      setSaveError({ missing: true, text: "" })
+      document.getElementById(`field-${missing[0].name}`)?.scrollIntoView({ block: "center", behavior: "smooth" })
+      return
+    }
+    setSaveError(null)
     setSaving(true)
     const res = await fetch(
       editing ? `/api/admin/resources/${resource.key}/${editing.id}` : `/api/admin/resources/${resource.key}`,
@@ -127,10 +142,10 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(toPayload(resource.fields, values)),
       },
-    )
-    const data = await res.json().catch(() => ({}))
+    ).catch(() => null)
+    const data = (await res?.json().catch(() => null)) ?? {}
     setSaving(false)
-    if (!res.ok) return toast.error(data.error ?? "Could not save")
+    if (!res?.ok) return setSaveError({ missing: false, text: `Not saved. ${data.error ?? "Something went wrong, please try again."}` })
     toast.success(editing ? `${resource.singular} updated` : `${resource.singular} created`)
     closeSheet()
     load()
@@ -305,10 +320,16 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
               fields={resource.fields}
               values={values}
               rawRow={editing ?? undefined}
+              showMissing={saveError?.missing}
               onChange={(name, value) => setValues((v) => ({ ...v, [name]: value }))}
             />
           </fieldset>
-          <SheetFooter className="flex-row justify-end gap-2 border-t">
+          <SheetFooter className="flex-row flex-wrap justify-end gap-2 border-t">
+            {errorText && (
+              <p role="alert" className="text-destructive w-full text-sm">
+                {errorText}
+              </p>
+            )}
             <Button variant="outline" onClick={closeSheet}>
               {viewOnly ? "Close" : "Cancel"}
             </Button>

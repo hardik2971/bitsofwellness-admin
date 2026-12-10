@@ -42,6 +42,11 @@ export function toPayload(fields: Field[], values: FormValues) {
   return body
 }
 
+/** Required fields still empty, in form order. */
+export function missingFields(fields: Field[], values: FormValues) {
+  return fields.filter((f) => f.required && !f.readOnly && f.type !== "boolean" && !String(values[f.name] ?? "").trim())
+}
+
 function ReadOnlyValue({ field, value }: { field: Field; value: unknown }) {
   if (field.type === "json" && Array.isArray(value)) {
     const lines = value as { name?: string; qty?: number; price?: number }[]
@@ -71,17 +76,22 @@ export function ResourceForm({
   values,
   onChange,
   rawRow,
+  showMissing,
 }: {
   fields: Field[]
   values: FormValues
   onChange: (name: string, value: unknown) => void
   rawRow?: Record<string, unknown>
+  /** Mark required fields that are still empty (after a failed save). */
+  showMissing?: boolean
 }) {
+  const missing = new Set(showMissing ? missingFields(fields, values).map((f) => f.name) : [])
   return (
     <div className="space-y-5">
       {fields.map((f) => {
         const id = `field-${f.name}`
         const v = values[f.name]
+        const invalid = missing.has(f.name) || undefined
         if (f.type === "boolean") {
           return (
             <div key={f.name} className="flex items-center justify-between rounded-lg border px-3 py-2.5">
@@ -103,6 +113,7 @@ export function ResourceForm({
             ) : f.type === "textarea" || f.type === "list" ? (
               <Textarea
                 id={id}
+                aria-invalid={invalid}
                 rows={f.type === "list" ? 5 : 4}
                 value={String(v ?? "")}
                 placeholder={f.placeholder}
@@ -112,7 +123,7 @@ export function ResourceForm({
               <ImageField value={String(v ?? "")} onChange={(url) => onChange(f.name, url)} />
             ) : f.type === "select" ? (
               <Select value={String(v ?? "")} onValueChange={(val) => onChange(f.name, val)}>
-                <SelectTrigger id={id} className="w-full">
+                <SelectTrigger id={id} aria-invalid={invalid} className="w-full">
                   <SelectValue placeholder="Choose…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -137,6 +148,7 @@ export function ResourceForm({
             ) : (
               <Input
                 id={id}
+                aria-invalid={invalid}
                 type={
                   f.type === "int" || f.type === "float"
                     ? "number"
@@ -160,6 +172,7 @@ export function ResourceForm({
                 ))}
               </datalist>
             )}
+            {invalid && <p className="text-destructive text-xs">Please fill this in</p>}
             {f.help && !f.readOnly && <p className="text-muted-foreground text-xs">{f.help}</p>}
           </div>
         )

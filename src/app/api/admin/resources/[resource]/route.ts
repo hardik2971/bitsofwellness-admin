@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server"
 import { handle } from "@/lib/api"
 import { assertAdmin, HttpError } from "@/lib/auth"
 import { demoHidden, demoParams, demoRow, isDemo } from "@/lib/demo"
-import { buildWhere, delegateFor, parseInput } from "@/lib/resource-data"
+import { buildWhere, delegateFor, freeSlugs, parseInput } from "@/lib/resource-data"
 import { canOpenResource, getResource, type Resource } from "@/lib/resources"
 import { expireOldWins } from "@/lib/spin"
 
@@ -41,6 +41,7 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/admi
   const { resource } = await resourceOr404((await ctx.params).resource)
   if (resource.canCreate === false) throw new HttpError(405, `${resource.title} are created by the app`)
   const body = (await req.json()) as Record<string, unknown>
-  const row = await delegateFor(resource).create({ data: parseInput(resource, body, "create") })
+  const data = await freeSlugs(resource, body, parseInput(resource, body, "create"))
+  const row = await delegateFor(resource).create({ data })
   return Response.json(row, { status: 201 })
 })

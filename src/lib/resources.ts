@@ -37,6 +37,8 @@ export type Field = {
   default?: unknown
   /** Text used as a web address: normalised to lowercase-dashes; blank is stored as NULL. */
   slug?: boolean
+  /** For slug fields: left blank on create, it is made from this field, with a number added if taken. */
+  slugFrom?: string
 }
 
 export type ResourceGroup = "Content" | "Website" | "Store" | "Marketplace" | "Engagement" | "Customers" | "Sales" | "System"
@@ -538,7 +540,7 @@ export const RESOURCES: Resource[] = [
     fields: [
       { name: "name", label: "Short name", type: "text", required: true, placeholder: "FreshCart" },
       { name: "title", label: "Full title", type: "text", required: true },
-      { name: "slug", label: "Web address", type: "text", slug: true, required: true, help: "Page at /products/<this>. Don't change it once the product has been sold." },
+      { name: "slug", label: "Web address", type: "text", slug: true, slugFrom: "name", help: "Leave blank and it is made from the short name. Page at /products/<this>. Don't change it once the product has been sold." },
       { name: "type", label: "Type", type: "select", required: true, default: "app", options: [{ label: "App", value: "app" }, { label: "Add-on", value: "addon" }] },
       {
         name: "category",
@@ -659,7 +661,7 @@ export const RESOURCES: Resource[] = [
     description: "Setup services sold with marketplace products and shown on its Installation page.",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
-      { name: "key", label: "Code", type: "text", slug: true, required: true, placeholder: "standard", help: "Short and unique. Don't change it later." },
+      { name: "key", label: "Code", type: "text", slug: true, slugFrom: "name", placeholder: "standard", help: "Leave blank and it is made from the name. Don't change it later." },
       { name: "price", label: "Price (₹, before GST)", type: "int", required: true, min: 1 },
       { name: "oldPrice", label: "Crossed-out price (₹)", type: "int", default: 0, min: 0, help: "0 = none" },
       { name: "note", label: "Best for", type: "text" },
