@@ -11,16 +11,30 @@ import { parseDay, todayIST } from "./coaching"
 import { prisma } from "./db"
 import { loadUpload } from "./storage"
 
-// AI help for coaches (Claude). Everything here is a draft for a dietitian to check:
+// AI help for coaches: Claude, or any OpenAI-compatible service (Gemini, OpenAI…). Everything here is a draft for a dietitian to check:
 // nothing is sent to a client until a person sends it.
 
-const MODEL = "claude-opus-5-5"
+const CLAUDE_MODEL = "claude-opus-5-5"
 
-export const aiConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY)
+/** AI_PROVIDER picks the service; when it's empty, whichever key is set is used. Null = AI is off. */
+function provider(): "anthropic" | "openai" | null {
+  const env = process.env
+  const ready = { anthropic: Boolean(env.ANTHROPIC_API_KEY), openai: Boolean(env.OPENAI_API_KEY && env.OPENAI_MODEL) }
+  const wanted = env.AI_PROVIDER?.trim().toLowerCase()
+  if (wanted) return (wanted === "anthropic" || wanted === "openai") && ready[wanted] ? wanted : null
+  return ready.anthropic ? "anthropic" : ready.openai ? "openai" : null
+}
+
+export const aiConfigured = () => provider() !== null
 
 /** What the AI buttons should show for a client. */
 export const aiState = (consentAt: Date | null | undefined): "ready" | "off" | "no-consent" =>
   !aiConfigured() ? "off" : consentAt ? "ready" : "no-consent"
+
+type Part = { type: "text"; text: string } | { type: "image" | "pdf"; data: string }
+type Effort = "low" | "medium" | "high"
+type Answer = { status: "ok" | "declined" | "incomplete"; data: unknown; model: string; inputTokens: number; outputTokens: number }
+type Question = { effort: Effort; system: string; content: Part[]; schema: z.ZodType }
 
 type Kind = "MEAL" | "REPORT" | "DIET_PLAN"
 
@@ -29,12 +43,13 @@ async function ask<S extends z.ZodType>(o: {
   kind: Kind
   adminId: number
   userId: number | null
-  effort: "low" | "medium" | "high"
+  effort: Effort
   system: string
-  content: () => Promise<Anthropic.Beta.BetaContentBlockParam[]>
+  content: () => Promise<Part[]>
   schema: S
 }): Promise<z.infer<S>> {
-  if (!aiConfigured()) throw new HttpError(503, "AI isn't set up yet (ANTHROPIC_API_KEY is missing)")
+  const service = provider()
+  if (!service) throw new HttpError(503, "AI isn't set up yet (the AI key or model is missing)")
   const user = o.userId ? await prisma.appUser.findUnique({ where: { id: o.userId }, select: { aiConsentAt: true } }) : null
   if (!user?.aiConsentAt) throw new HttpError(403, "This client hasn't agreed to AI help yet. They can turn it on in the app: My Coach.")
 
@@ -43,56 +58,157 @@ async function ask<S extends z.ZodType>(o: {
   if (used >= limit) throw new HttpError(429, `Today's limit of ${limit} AI requests is used up. Try again tomorrow.`)
 
   const content = await o.content()
-  const log = await prisma.aiUsage.create({ data: { kind: o.kind, adminId: o.adminId, model: MODEL } })
+  const model = service === "anthropic" ? CLAUDE_MODEL : process.env.OPENAI_MODEL!
+  const log = await prisma.aiUsage.create({ data: { kind: o.kind, adminId: o.adminId, model: model.slice(0, 60) } })
+  const question = { effort: o.effort, system: o.system, content, schema: o.schema }
+  const res = await (service === "anthropic" ? askClaude(question, o.kind) : askOpenAI(question, o.kind, model))
+  const parsed = res.status === "ok" ? o.schema.safeParse(res.data) : null
+  await prisma.aiUsage.update({
+    where: { id: log.id },
+    data: { model: res.model.slice(0, 60), inputTokens: res.inputTokens, outputTokens: res.outputTokens, ok: Boolean(parsed?.success) },
+  })
+  if (res.status === "declined") throw new HttpError(422, "The AI declined this one. Please review it yourself.")
+  if (!parsed?.success) throw new HttpError(502, "The AI's answer was incomplete. Please try again.")
+  return parsed.data
+}
+
+const REJECTED = "The AI key was rejected. Check the AI key in the server settings."
+const BUSY = "The AI is busy, or its usage limit is reached. Try again in a minute."
+const SLOW = "The AI took too long to answer. Please try again."
+const BAD = "The AI couldn't process this request. Check the file, and the AI account's key, model and credit."
+const FAILED = "The AI couldn't answer. Please try again."
+
+async function askClaude(q: Question, kind: Kind): Promise<Answer> {
   try {
     const client = new Anthropic({ timeout: 130_000, maxRetries: 1 })
     const res = await client.beta.messages.parse({
-      model: MODEL,
+      model: CLAUDE_MODEL,
       max_tokens: 20_000,
       // If a safety filter declines a harmless health question, another Claude model answers instead.
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      system: o.system,
-      messages: [{ role: "user", content }],
-      output_config: { effort: o.effort, format: betaZodOutputFormat(o.schema) },
+      system: q.system,
+      messages: [
+        {
+          role: "user",
+          content: q.content.map((p): Anthropic.Beta.BetaContentBlockParam =>
+            p.type === "text"
+              ? p
+              : p.type === "pdf"
+                ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: p.data } }
+                : { type: "image", source: { type: "base64", media_type: "image/jpeg", data: p.data } },
+          ),
+        },
+      ],
+      output_config: { effort: q.effort, format: betaZodOutputFormat(q.schema) },
     })
-    const ok = res.stop_reason === "end_turn" && res.parsed_output !== null
-    await prisma.aiUsage.update({
-      where: { id: log.id },
-      data: {
-        model: res.model,
-        inputTokens: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
-        outputTokens: res.usage.output_tokens,
-        ok,
-      },
-    })
-    if (res.stop_reason === "refusal") throw new HttpError(422, "The AI declined this one. Please review it yourself.")
-    if (!ok) throw new HttpError(502, "The AI's answer was incomplete. Please try again.")
-    return res.parsed_output as z.infer<S>
+    return {
+      status: res.stop_reason === "refusal" ? "declined" : res.stop_reason === "end_turn" && res.parsed_output !== null ? "ok" : "incomplete",
+      data: res.parsed_output,
+      model: res.model,
+      inputTokens: res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + (res.usage.cache_creation_input_tokens ?? 0),
+      outputTokens: res.usage.output_tokens,
+    }
   } catch (e) {
-    if (e instanceof HttpError) throw e
     // Log the kind of failure only: messages can echo health data.
-    console.error("AI request failed", o.kind, e instanceof Anthropic.APIError ? `${e.status} ${e.type}` : (e as Error).name)
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new HttpError(503, "The AI key was rejected. Check ANTHROPIC_API_KEY.")
-    if (e instanceof Anthropic.RateLimitError) throw new HttpError(429, "The AI is busy. Try again in a minute.")
-    if (e instanceof Anthropic.APIConnectionError) throw new HttpError(504, "The AI took too long to answer. Please try again.")
-    if (e instanceof Anthropic.BadRequestError) throw new HttpError(502, "The AI couldn't process this request. Check the file and the Claude account's credit.")
-    throw new HttpError(502, "The AI couldn't answer. Please try again.")
+    console.error("AI request failed", kind, e instanceof Anthropic.APIError ? `${e.status} ${e.type}` : (e as Error).name)
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new HttpError(503, REJECTED)
+    if (e instanceof Anthropic.RateLimitError) throw new HttpError(429, BUSY)
+    if (e instanceof Anthropic.APIConnectionError) throw new HttpError(504, SLOW)
+    if (e instanceof Anthropic.BadRequestError) throw new HttpError(502, BAD)
+    throw new HttpError(502, FAILED)
   }
 }
 
-const text = (t: string): Anthropic.Beta.BetaTextBlockParam => ({ type: "text", text: t })
+type ChatCompletion = {
+  model?: string
+  choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[]
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number }
+}
+
+/** Any service that speaks OpenAI's chat format. OPENAI_BASE_URL picks it; empty = OpenAI itself. */
+async function askOpenAI(q: Question, kind: Kind, model: string): Promise<Answer> {
+  const base = (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "")
+  const gemini = base.includes("generativelanguage.googleapis.com")
+  const schema = { ...z.toJSONSchema(q.schema), $schema: undefined }
+  const body = JSON.stringify({
+    model,
+    max_completion_tokens: 20_000,
+    // Not every model on other services accepts this setting.
+    ...(gemini ? { reasoning_effort: q.effort } : {}),
+    messages: [
+      { role: "system", content: q.system },
+      {
+        role: "user",
+        content: q.content.map((p) => {
+          if (p.type === "text") return p
+          const url = `data:${p.type === "pdf" ? "application/pdf" : "image/jpeg"};base64,${p.data}`
+          // Gemini takes PDFs as an image_url and refuses OpenAI's "file" part.
+          return p.type === "pdf" && !gemini ? { type: "file", file: { filename: "report.pdf", file_data: url } } : { type: "image_url", image_url: { url } }
+        }),
+      },
+    ],
+    response_format: { type: "json_schema", json_schema: { name: kind.toLowerCase(), strict: true, schema } },
+  })
+
+  const signal = AbortSignal.timeout(130_000)
+  let res: Response
+  let json: ChatCompletion | null
+  try {
+    for (let attempt = 0; ; attempt++) {
+      res = await fetch(`${base}/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+        body,
+        signal,
+        cache: "no-store",
+      })
+      if (res.status < 500 || attempt === 2) break
+      await res.body?.cancel()
+      await new Promise((done) => setTimeout(done, 1500 * (attempt + 1)))
+    }
+    json = res.ok ? ((await res.json()) as ChatCompletion) : null
+  } catch (e) {
+    console.error("AI request failed", kind, (e as Error).name)
+    throw new HttpError(504, SLOW)
+  }
+  if (!json) {
+    // Log the status only: messages can echo health data.
+    console.error("AI request failed", kind, res.status)
+    if (res.status === 401 || res.status === 403) throw new HttpError(503, REJECTED)
+    if (res.status === 429) throw new HttpError(429, BUSY)
+    throw new HttpError(502, res.status < 500 ? BAD : FAILED)
+  }
+
+  const choice = json.choices?.[0]
+  const declined = Boolean(choice?.message?.refusal) || choice?.finish_reason === "content_filter"
+  let data: unknown = null
+  try {
+    data = JSON.parse(choice?.message?.content ?? "null")
+  } catch {}
+  const input = json.usage?.prompt_tokens ?? 0
+  return {
+    status: declined ? "declined" : choice?.finish_reason === "stop" && data !== null ? "ok" : "incomplete",
+    data,
+    model: json.model || model,
+    inputTokens: input,
+    // Gemini counts its thinking only in the total.
+    outputTokens: Math.max(json.usage?.completion_tokens ?? 0, (json.usage?.total_tokens ?? 0) - input),
+  }
+}
+
+const text = (t: string): Part => ({ type: "text", text: t })
 
 /** Loads one of our own uploads for the AI. Images are shrunk, which also removes location data. */
-async function fileBlock(url: string, maxSide: number): Promise<Anthropic.Beta.BetaContentBlockParam> {
+async function fileBlock(url: string, maxSide: number): Promise<Part> {
   const data = await loadUpload(url)
   if (!data) throw new HttpError(422, "The attached file couldn't be opened")
   if (data.toString("ascii", 0, 5) === "%PDF-") {
-    return { type: "document", source: { type: "base64", media_type: "application/pdf", data: data.toString("base64") } }
+    return { type: "pdf", data: data.toString("base64") }
   }
   try {
     const jpg = await sharp(data).rotate().resize(maxSide, maxSide, { fit: "inside", withoutEnlargement: true }).flatten({ background: "#fff" }).jpeg({ quality: 88 }).toBuffer()
-    return { type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpg.toString("base64") } }
+    return { type: "image", data: jpg.toString("base64") }
   } catch {
     throw new HttpError(422, "The attached image couldn't be read")
   }
