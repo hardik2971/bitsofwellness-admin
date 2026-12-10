@@ -12,11 +12,9 @@ export type InvoiceBusiness = {
   phone: string
   email: string
   methodLabel: string
-  /** GST already worked out (marketplace). Otherwise it's taken out of the amount using gstPercent. */
-  tax?: number
-  /** One row per item, before GST. Otherwise the payment's description and amount. */
+  /** One row per item, as charged (GST included). Otherwise the payment's description and its value before GST. */
   lines?: { text: string; amount: number }[]
-  /** More about the buyer: company, address, GSTIN. */
+  /** More about the buyer: their address. */
   billTo?: string[]
 }
 
@@ -128,7 +126,7 @@ export async function buildInvoicePdf(p: Payment, b: InvoiceBusiness) {
   text("Amount", W - M - 10, y + 1, { size: 9, f: bold, right: true })
   y -= 26
   const gst = b.gstPercent > 0
-  const taxable = b.tax !== undefined ? p.amount - b.tax : gst ? p.amount / (1 + b.gstPercent / 100) : p.amount
+  const taxable = gst ? p.amount / (1 + b.gstPercent / 100) : p.amount
   for (const row of b.lines?.length ? b.lines : [{ text: p.description, amount: taxable }]) {
     const descLines = wrap(row.text, font, 10, 330)
     descLines.forEach((line, i) => text(line, M + 10, y - i * 13, { size: 10 }))
@@ -144,13 +142,8 @@ export async function buildInvoicePdf(p: Payment, b: InvoiceBusiness) {
   if (gst) {
     const tax = p.amount - taxable
     totals.push(["Taxable value", money(taxable), false])
-    if (b.tax !== undefined) {
-      // Marketplace buyers can be in any state or country, so GST isn't split into CGST and SGST.
-      totals.push([`GST @ ${b.gstPercent}%`, money(tax), false])
-    } else {
-      totals.push([`CGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
-      totals.push([`SGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
-    }
+    totals.push([`CGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
+    totals.push([`SGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
   }
   totals.push(["Total paid", money(p.amount), true])
   for (const [k, v, strong] of totals) {

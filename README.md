@@ -91,19 +91,19 @@ Images are served publicly from `/uploads/...`.
 
 ### Marketplace (`/api/v1/market`)
 
-The app source-code shop (marketplace-bitsofwellness) keeps no data of its own. Its products, plans, reviews, FAQs,
-customers and orders are under **Marketplace** in the panel, and its contact details, GST and dollar rate under
-**Settings → Marketplace**. `npm run db:import-marketplace` loaded the original catalogue once.
+The Herbalife shop website (marketplace-bitsofwellness) keeps no data of its own. It sells the same products as the app
+(**Store → Products**, kits are the Combos category) with the same delivery charge. Its orders, customers, reviews and FAQs
+are under **Marketplace**, and its contact details under **Settings → Marketplace**.
 
 The app key ships inside the mobile app, so anything about one customer also needs their login token in `x-market-token`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/v1/market` | Public catalogue and settings (never download links) |
+| GET | `/api/v1/market` | Public catalogue, delivery charge and settings |
 | POST | `/api/v1/market/auth/register`, `login`, `forgot`, `reset` | Customer accounts |
 | GET | `/api/v1/market/me` | Signed-in customer |
 | GET, POST | `/api/v1/market/orders` | List orders, place one (prices worked out here) |
-| GET | `/api/v1/market/orders/[orderNo]` | One order, checked with Razorpay; download links once paid |
+| GET | `/api/v1/market/orders/[orderNo]` | One order, checked with Razorpay |
 | POST | `/api/v1/market/orders/[orderNo]/pay` | Razorpay page for an unpaid order |
 
 > Login in the app is a static OTP flow (the code is generated on the phone), so these endpoints

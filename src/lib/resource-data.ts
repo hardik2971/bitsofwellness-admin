@@ -86,31 +86,13 @@ export function parseInput(resource: Resource, body: Record<string, unknown>, mo
     if (mode === "update" && !(field.name in body)) continue
     let raw = body[field.name]
     if (mode === "create" && raw === undefined) raw = field.default
-    let value = coerce(field, raw)
-    if (field.slugFrom && value === null) {
-      // Cleared while editing: keep the address it already has.
-      if (mode === "update") continue
-      value = coerce(field, body[field.slugFrom])
-      if (value === null) badRequest(`${field.label} is required: use English letters or numbers`)
-    }
+    const value = coerce(field, raw)
     // Leave optional dates out instead of writing null into required columns.
     if (value === null && mode === "create" && !field.slug) continue
     data[field.name] = value
   }
   const problem = resource.check?.(data)
   if (problem) badRequest(problem)
-  return data
-}
-
-/** Adds a number to any address that was made from a name and is already taken: "freshcart" -> "freshcart-2". */
-export async function freeSlugs(resource: Resource, body: Record<string, unknown>, data: Record<string, unknown>) {
-  for (const f of resource.fields) {
-    if (!f.slugFrom || coerce(f, body[f.name]) !== null) continue
-    const base = String(data[f.name])
-    const rows = await delegateFor(resource).findMany({ where: { [f.name]: { startsWith: base } }, select: { [f.name]: true } })
-    const taken = new Set(rows.map((r: Record<string, unknown>) => r[f.name]))
-    for (let n = 2; taken.has(data[f.name]); n++) data[f.name] = `${base}-${n}`
-  }
   return data
 }
 

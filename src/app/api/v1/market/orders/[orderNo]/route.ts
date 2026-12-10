@@ -2,7 +2,7 @@ import { handle } from "@/lib/api"
 import { assertAppKey } from "@/lib/app-api"
 import { HttpError } from "@/lib/auth"
 import { prisma } from "@/lib/db"
-import { marketCustomer, publicOrders } from "@/lib/market"
+import { marketCustomer, publicOrder } from "@/lib/market"
 import { syncPayment } from "@/lib/payments"
 
 /** One of the customer's orders. An open payment is checked with Razorpay first. */
@@ -18,5 +18,5 @@ export const GET = handle(async (req: Request, ctx: RouteContext<"/api/v1/market
     order = await load()
   }
   if (!order) throw new HttpError(404, "Order not found")
-  return Response.json({ order: (await publicOrders([order]))[0] })
+  return Response.json({ order: publicOrder(order) })
 })

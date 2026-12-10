@@ -276,7 +276,7 @@ export async function marketPaymentLink(order: MarketOrder, returnUrl: URL) {
     if (fresh.status === "PENDING") return fresh
   }
   const days = Math.min(30, Math.max(1, Number(await setting("payments.linkExpiryDays", "7")) || 7))
-  const items = (order.items as { name?: string }[]).map((i) => i.name).join(", ")
+  const items = (order.items as { name: string; qty: number }[]).map((i) => `${i.qty} x ${i.name}`).join(", ")
   const payment = await prisma.payment.create({
     data: {
       ref: newRef(),
@@ -502,13 +502,13 @@ export async function invoicePdf(payment: Payment) {
     phone: s["support.phone"] ?? "",
     email: s["support.email"] ?? "",
     methodLabel: methodLabel(payment.method, payment.reference),
-    // Marketplace prices are before GST, and business buyers need their own details on the invoice.
     ...(market
       ? {
-          gstPercent: market.gstPercent,
-          tax: market.tax,
-          lines: (market.items as { name: string; total: number }[]).map((i) => ({ text: i.name, amount: i.total })),
-          billTo: [market.company, market.address, market.country, market.gstin && `GSTIN: ${market.gstin}`].filter(Boolean),
+          lines: [
+            ...(market.items as { name: string; qty: number; total: number }[]).map((i) => ({ text: `${i.qty} x ${i.name}`, amount: i.total })),
+            ...(market.delivery ? [{ text: "Delivery", amount: market.delivery }] : []),
+          ],
+          billTo: [market.address],
         }
       : {}),
   })

@@ -988,6 +988,7 @@ model AiUsage {
 // The app source-code shop (marketplace-bitsofwellness.vercel.app). Separate from Product and
 // Order, which are the Herbalife store in the mobile app.
 
+/// Not used any more: the marketplace now sells the store's own products (Product).
 model MarketProduct {
   id            Int       @id @default(autoincrement())
   slug          String    @unique
@@ -997,7 +998,6 @@ model MarketProduct {
   category      String
   price         Int
   oldPrice      Int       @default(0)
-  /// 0 = worked out from the price (see extendedPriceOf in lib/market.ts).
   extendedPrice Int       @default(0)
   tagline       String    @default("") @db.VarChar(255)
   summary       String    @db.Text
@@ -1026,6 +1026,7 @@ model MarketProduct {
 }
 
 /// Installation service plans.
+/// Not used any more (installation plans for app source code).
 model MarketPlan {
   id        Int      @id @default(autoincrement())
   key       String   @unique
@@ -1065,14 +1066,16 @@ model MarketOrder {
   id            Int             @id @default(autoincrement())
   orderNo       String          @unique @db.VarChar(40)
   customerId    Int?
-  /// [{ slug, name, title, license, plan, planName, licensePrice, planPrice, total, qty, price }]
+  /// [{ productId, slug, name, qty, price, total }]
   items         Json
   subtotal      Int
+  delivery      Int             @default(0)
+  /// Not used: prices include GST.
   gstPercent    Float           @default(0)
   tax           Int             @default(0)
   total         Int
   paymentStatus String          @default("PENDING") @db.VarChar(10) // PENDING, PAID, REFUNDED
-  status        String          @default("NEW") @db.VarChar(20) // NEW, IN_PROGRESS, COMPLETED, CANCELLED
+  status        String          @default("NEW") @db.VarChar(20) // NEW, PACKED, SHIPPED, DELIVERED, CANCELLED
   name          String
   email         String
   phone         String          @db.VarChar(20)
@@ -1080,7 +1083,7 @@ model MarketOrder {
   gstin         String          @default("") @db.VarChar(15)
   address       String          @db.VarChar(400)
   country       String          @default("India")
-  /// Shown to the customer on their account page (licence key, delivery link...).
+  /// Shown to the customer on their account page (courier and tracking number...).
   customerNote  String?         @db.Text
   note          String?         @db.Text
   paidAt        DateTime?
