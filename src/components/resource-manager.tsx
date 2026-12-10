@@ -12,7 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { Cell } from "@/components/cell"
@@ -35,20 +35,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { demoHidden } from "@/lib/demo"
 import { getResource, SYSTEM_COLUMNS, type FieldType } from "@/lib/resources"
 
 type Row = Record<string, unknown> & { id: number }
 const PAGE_SIZE = 20
 
-export function ResourceManager({ resourceKey }: { resourceKey: string }) {
+/** `viewOnly` is for the demo role: no buttons that change anything, and personal columns show as "Hidden". */
+export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey: string; viewOnly?: boolean }) {
   const resource = getResource(resourceKey)!
-  const canCreate = resource.canCreate !== false
-  const canDelete = resource.canDelete !== false
+  const canCreate = !viewOnly && resource.canCreate !== false
+  const canDelete = !viewOnly && resource.canDelete !== false
+  const hidden = viewOnly ? demoHidden(resource) : null
+  // Customer rows have nothing more to show the demo role, so they don't open.
+  const canOpen = !hidden
 
-  const filterField = useMemo(
-    () => resource.fields.find((f) => f.type === "select" && resource.columns.includes(f.name) && f.options?.length),
-    [resource],
-  )
+  const filterField = resource.fields.find((f) => f.type === "select" && resource.columns.includes(f.name) && f.options?.length)
 
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState("")
@@ -171,7 +173,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
 
       <Card className="gap-0 overflow-hidden py-0">
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
-          <div className="relative w-full max-w-xs">
+          <div className={hidden ? "hidden" : "relative w-full max-w-xs"}>
             <HugeiconsIcon icon={Search01Icon} className="text-muted-foreground absolute left-3 top-1/2 size-4 -translate-y-1/2" />
             <Input
               placeholder={`Search ${resource.title.toLowerCase()}…`}
@@ -226,7 +228,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
                 </TableRow>
               ) : (
                 rows.map((row) => (
-                  <TableRow key={row.id} className="cursor-pointer" onClick={() => openEdit(row)}>
+                  <TableRow key={row.id} className={canOpen ? "cursor-pointer" : undefined} onClick={() => canOpen && openEdit(row)}>
                     {resource.imageField && (
                       <TableCell>
                         {row[resource.imageField] ? (
@@ -238,21 +240,23 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
                     )}
                     {resource.columns.map((c, i) => (
                       <TableCell key={c} className={i === 0 ? "font-medium" : undefined}>
-                        <Cell name={c} type={columnMeta(c).type} value={row[c]} />
+                        {hidden?.includes(c) ? <span className="text-muted-foreground italic">Hidden</span> : <Cell name={c} type={columnMeta(c).type} value={row[c]} />}
                       </TableCell>
                     ))}
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
-                        {resource.detailHref && (
+                        {resource.detailHref && !viewOnly && (
                           <Button variant="ghost" size="icon" asChild title="Open details">
                             <Link href={resource.detailHref(row.id)}>
                               <HugeiconsIcon icon={LinkSquare02Icon} />
                             </Link>
                           </Button>
                         )}
-                        <Button variant="ghost" size="icon" title="Edit" onClick={() => openEdit(row)}>
-                          <HugeiconsIcon icon={PencilEdit01Icon} />
-                        </Button>
+                        {!viewOnly && (
+                          <Button variant="ghost" size="icon" title="Edit" onClick={() => openEdit(row)}>
+                            <HugeiconsIcon icon={PencilEdit01Icon} />
+                          </Button>
+                        )}
                         {canDelete && (
                           <Button
                             variant="ghost"
@@ -293,24 +297,26 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       <Sheet open={sheetOpen} onOpenChange={(o) => !o && closeSheet()}>
         <SheetContent className="w-full gap-0 sm:max-w-xl">
           <SheetHeader className="border-b">
-            <SheetTitle>{editing ? `Edit ${resource.singular.toLowerCase()}` : `New ${resource.singular.toLowerCase()}`}</SheetTitle>
+            <SheetTitle>{viewOnly ? resource.singular : editing ? `Edit ${resource.singular.toLowerCase()}` : `New ${resource.singular.toLowerCase()}`}</SheetTitle>
             <SheetDescription>{editing ? rowLabel(editing) : resource.description}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto p-4">
+          <fieldset disabled={viewOnly} className="min-w-0 flex-1 overflow-y-auto p-4">
             <ResourceForm
               fields={resource.fields}
               values={values}
               rawRow={editing ?? undefined}
               onChange={(name, value) => setValues((v) => ({ ...v, [name]: value }))}
             />
-          </div>
+          </fieldset>
           <SheetFooter className="flex-row justify-end gap-2 border-t">
             <Button variant="outline" onClick={closeSheet}>
-              Cancel
+              {viewOnly ? "Close" : "Cancel"}
             </Button>
-            <Button onClick={save} disabled={saving}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
+            {!viewOnly && (
+              <Button onClick={save} disabled={saving}>
+                {saving ? "Saving…" : "Save"}
+              </Button>
+            )}
           </SheetFooter>
         </SheetContent>
       </Sheet>

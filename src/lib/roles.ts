@@ -9,6 +9,7 @@ export const ROLES = [
   "SUB_DIETITIAN",
   "FRONT_DESK",
   "SUPPORT",
+  "DEMO",
 ] as const
 
 export type Role = (typeof ROLES)[number]
@@ -22,6 +23,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   SUB_DIETITIAN: "Sub-dietitian",
   FRONT_DESK: "Front desk",
   SUPPORT: "Support",
+  DEMO: "Demo (view only)",
 }
 
 export const ROLE_HELP: Record<Role, string> = {
@@ -33,6 +35,7 @@ export const ROLE_HELP: Record<Role, string> = {
   SUB_DIETITIAN: "Only the leads assigned to them.",
   FRONT_DESK: "All leads: adds walk-ins and phone enquiries and assigns them.",
   SUPPORT: "Support leads assigned to them.",
+  DEMO: "For a public demo login. Looks around but changes nothing; customer names, phones and health details are hidden.",
 }
 
 export const roleLabel = (r: string) => ROLE_LABELS[r as Role] ?? r
@@ -41,7 +44,7 @@ export const roleLabel = (r: string) => ROLE_LABELS[r as Role] ?? r
 export const canManageContent = (r: string) => r === "SUPER_ADMIN" || r === "EDITOR"
 
 /** The sales CRM: leads, call slots, templates. */
-export const canUseCrm = (r: string) => r !== "EDITOR"
+export const canUseCrm = (r: string) => r !== "EDITOR" && r !== "DEMO"
 
 /** Sees every lead, not only their own and their team's. */
 export const seesAllLeads = (r: string) => r === "SUPER_ADMIN" || r === "FRONT_DESK"

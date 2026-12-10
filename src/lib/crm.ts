@@ -46,7 +46,7 @@ export async function leadFor(session: SessionPayload, id: number) {
 
 /** People this person may hand a lead to. */
 export async function assignableStaff(session: SessionPayload) {
-  const where: Prisma.AdminWhereInput = { isActive: true, role: { not: "EDITOR" } }
+  const where: Prisma.AdminWhereInput = { isActive: true, role: { notIn: ["EDITOR", "DEMO"] } }
   if (!seesAllLeads(session.role)) where.id = { in: [session.adminId, ...(await teamIds(session.adminId))] }
   return prisma.admin.findMany({ where, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } })
 }

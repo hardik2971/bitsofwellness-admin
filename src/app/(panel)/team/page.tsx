@@ -19,7 +19,7 @@ export default async function TeamPage() {
   const all = seesAllLeads(session.role)
   const ids = all ? undefined : [session.adminId, ...(await teamIds(session.adminId))]
   const members = await prisma.admin.findMany({
-    where: { isActive: true, role: { not: "EDITOR" }, ...(ids ? { id: { in: ids } } : {}) },
+    where: { isActive: true, role: { notIn: ["EDITOR", "DEMO"] }, ...(ids ? { id: { in: ids } } : {}) },
     select: { id: true, name: true, role: true, receivesLeads: true, dailyLeadLimit: true, manager: { select: { name: true } } },
     orderBy: [{ role: "asc" }, { name: "asc" }],
   })

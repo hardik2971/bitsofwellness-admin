@@ -14,7 +14,7 @@ export default async function SlotsPage() {
   const session = await requireAdmin(canUseCrm)
   const all = seesAllLeads(session.role)
   const staff = all
-    ? await prisma.admin.findMany({ where: { isActive: true, role: { not: "EDITOR" } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } })
+    ? await prisma.admin.findMany({ where: { isActive: true, role: { notIn: ["EDITOR", "DEMO"] } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } })
     : []
   return (
     <>

@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons"
 import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { requireAdmin } from "@/lib/auth"
+import { isDemo } from "@/lib/demo"
 import { canManageContent } from "@/lib/roles"
 import { prisma } from "@/lib/db"
 
@@ -21,7 +22,8 @@ function dayKey(d: Date) {
 }
 
 export default async function DashboardPage() {
-  const session = await requireAdmin(canManageContent)
+  const session = await requireAdmin((r) => canManageContent(r) || isDemo(r), { demo: true })
+  const demo = isDemo(session.role)
   const since = new Date()
   since.setHours(0, 0, 0, 0)
   since.setDate(since.getDate() - (DAYS - 1))
@@ -120,8 +122,8 @@ export default async function DashboardPage() {
             {latestOrders.map((o) => (
               <div key={o.id} className="flex items-center justify-between gap-3 text-sm">
                 <div>
-                  <p className="font-medium">{o.orderNo}</p>
-                  <p className="text-muted-foreground text-xs">{o.customerName || o.phone} · {formatDate(o.createdAt)}</p>
+                  <p className="font-medium">{demo ? "Order" : o.orderNo}</p>
+                  <p className="text-muted-foreground text-xs">{demo ? "Customer hidden" : o.customerName || o.phone} · {formatDate(o.createdAt)}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="font-semibold">₹{o.total.toLocaleString("en-IN")}</span>
@@ -141,8 +143,8 @@ export default async function DashboardPage() {
             {latestRequests.map((r) => (
               <div key={r.id} className="flex items-center justify-between gap-3 text-sm">
                 <div>
-                  <p className="font-medium">{humanize(r.type)}{r.subject ? ` · ${r.subject}` : ""}</p>
-                  <p className="text-muted-foreground text-xs">{r.name || r.phone} · {formatDate(r.createdAt)}</p>
+                  <p className="font-medium">{humanize(r.type)}{r.subject && !demo ? ` · ${r.subject}` : ""}</p>
+                  <p className="text-muted-foreground text-xs">{demo ? "Customer hidden" : r.name || r.phone} · {formatDate(r.createdAt)}</p>
                 </div>
                 <Cell name="status" type="select" value={r.status} />
               </div>

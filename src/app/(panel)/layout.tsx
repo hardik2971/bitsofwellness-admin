@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/auth"
 import { prisma } from "@/lib/db"
 
 export default async function PanelLayout({ children }: LayoutProps<"/">) {
-  const session = await requireAdmin()
+  const session = await requireAdmin(undefined, { demo: true })
   const hasTeam = (await prisma.admin.count({ where: { managerId: session.adminId, isActive: true } })) > 0
   return (
     <SidebarProvider>
@@ -20,6 +20,9 @@ export default async function PanelLayout({ children }: LayoutProps<"/">) {
             <UserMenu name={session.name} email={session.email} role={session.role} />
           </div>
         </header>
+        {session.role === "DEMO" && (
+          <p className="border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 md:px-6">Demo account: look around freely. Nothing can be changed, and customer details are hidden.</p>
+        )}
         <main className="flex-1 p-4 md:p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>

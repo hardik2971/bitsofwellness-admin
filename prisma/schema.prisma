@@ -58,6 +58,7 @@ enum AdminRole {
   SUB_DIETITIAN
   FRONT_DESK
   SUPPORT
+  DEMO
 }
 
 // ---------------------------------------------------------------- Sales CRM

@@ -45,12 +45,14 @@ export function UserMenu({ name, email, role }: { name: string; email: string; r
           <p className="text-muted-foreground mt-1 text-xs font-normal">{roleLabel(role)}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/account">
-            <HugeiconsIcon icon={Key01Icon} />
-            Change password
-          </Link>
-        </DropdownMenuItem>
+        {role !== "DEMO" && (
+          <DropdownMenuItem asChild>
+            <Link href="/account">
+              <HugeiconsIcon icon={Key01Icon} />
+              Change password
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={logout} variant="destructive">
           <HugeiconsIcon icon={Logout03Icon} />
           Sign out

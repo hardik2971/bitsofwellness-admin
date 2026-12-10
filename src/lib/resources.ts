@@ -1,6 +1,7 @@
 // Declarative description of every admin module. Shared by the generic list/edit UI
 // (client) and the generic CRUD API (server), so it must stay free of server imports.
 
+import { demoCanOpen, isDemo } from "./demo"
 import { canManageContent, canManageLive } from "./roles"
 
 export type FieldType =
@@ -57,7 +58,7 @@ export type Resource = {
   allow?: (role: string) => boolean
 }
 
-export const canOpenResource = (r: Resource, role: string) => (r.allow ?? canManageContent)(role)
+export const canOpenResource = (r: Resource, role: string) => (isDemo(role) ? demoCanOpen(r.key) : (r.allow ?? canManageContent)(role))
 
 const active: Field = { name: "isActive", label: "Visible in app", type: "boolean", default: true }
 const sort: Field = { name: "sortOrder", label: "Sort order", type: "int", default: 0, help: "Lower numbers show first" }

@@ -18,13 +18,15 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import { RESOURCE_GROUPS, RESOURCES } from "@/lib/resources"
+import { canOpenResource, RESOURCE_GROUPS, RESOURCES } from "@/lib/resources"
+import { isDemo } from "@/lib/demo"
 import { canCoach, canManageContent, canManageLive, canSendPush, canUseClients, canUseCrm, type Role } from "@/lib/roles"
 
 // Shown in the Coaching group for staff who have it, instead of in the content groups.
 const COACHING_RESOURCES = ["live-sessions", "videos"]
 
 export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) {
+  const demo = isDemo(role)
   const content = canManageContent(role)
   const crm = canUseCrm(role)
   const pathname = usePathname()
@@ -53,7 +55,7 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        {content && (
+        {(content || demo) && (
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>{item("/dashboard", "Dashboard", "dashboard")}</SidebarMenu>
@@ -89,24 +91,24 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
             </SidebarGroupContent>
           </SidebarGroup>
         )}
-        {!crm && (
+        {!crm && !demo && (
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>{item("/payments", "Payments", "subscription")}</SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         )}
-        {content && RESOURCE_GROUPS.map((group) => (
+        {(content || demo) && RESOURCE_GROUPS.filter((group) => !demo || RESOURCES.some((r) => r.group === group && canOpenResource(r, role))).map((group) => (
           <SidebarGroup key={group}>
             <SidebarGroupLabel>{group}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {RESOURCES.filter((r) => r.group === group && (!COACHING_RESOURCES.includes(r.key) || !canUseClients(role))).map((r) => item(`/manage/${r.key}`, r.title, r.icon))}
+                {RESOURCES.filter((r) => r.group === group && (!demo || canOpenResource(r, role)) && (!COACHING_RESOURCES.includes(r.key) || !canUseClients(role))).map((r) => item(`/manage/${r.key}`, r.title, r.icon))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         ))}
-        <SidebarGroup>
+        {!demo && <SidebarGroup>
           <SidebarGroupLabel>System</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -116,7 +118,7 @@ export function AppSidebar({ role, hasTeam }: { role: Role; hasTeam: boolean }) 
               {!content && item("/account", "My Account", "admins")}
             </SidebarMenu>
           </SidebarGroupContent>
-        </SidebarGroup>
+        </SidebarGroup>}
       </SidebarContent>
       <SidebarFooter className="text-muted-foreground px-3 text-xs group-data-[collapsible=icon]:hidden">
         v1.0.0
