@@ -170,7 +170,7 @@ export const planOut = (p: DietPlan & { createdBy: { name: string } | null }) =>
   meals: planMeals(p.meals),
 })
 
-export const requestOut = (r: ClientRequest, abs: (u: string) => string) => ({
+export const requestOut = (r: Omit<ClientRequest, "aiSummary">, abs: (u: string) => string) => ({
   id: r.id,
   type: r.type,
   subject: r.subject,
@@ -199,7 +199,7 @@ export async function unreadByClient(session: SessionPayload) {
 // ---------- Pause / weight decisions ----------
 
 /** Applies an approved pause: the plan's end moves out by the paused days. */
-export async function applyPause(req: ClientRequest) {
+export async function applyPause(req: Omit<ClientRequest, "aiSummary">) {
   const data = (req.data ?? {}) as { pauseFrom?: string; pauseDays?: number }
   const days = Number(data.pauseDays) || 0
   if (!req.userId || !days || !data.pauseFrom) throw new HttpError(400, "This request has no pause dates")

@@ -44,6 +44,7 @@ export const GET = handle(async (req: Request) => {
           canUpgrade: higher > 0,
         }
       : null,
+    aiConsent: Boolean(user.aiConsentAt),
     unreadMessages,
     openRequests,
   })

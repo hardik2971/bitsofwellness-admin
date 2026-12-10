@@ -5,10 +5,12 @@ import Link from "next/link"
 import { RequestCard } from "@/components/coaching"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
+import { aiState } from "@/lib/ai"
+import type { ReportSummary } from "@/lib/ai-types"
 import { requireAdmin } from "@/lib/auth"
 import { openRequestWhere, requestScope } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
-import { CLIENT_REQUEST_TYPES, canUseClients, LEAD_ROLES, REQUEST_TYPE_LABELS, roleLabel } from "@/lib/roles"
+import { canCoach, CLIENT_REQUEST_TYPES, canUseClients, LEAD_ROLES, REQUEST_TYPE_LABELS, roleLabel } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Support queue" }
 export const dynamic = "force-dynamic"
@@ -33,7 +35,8 @@ export default async function SupportPage({ searchParams }: PageProps<"/support"
       where: { AND: and },
       orderBy: state === "open" ? { createdAt: "asc" } : { updatedAt: "desc" },
       take: 100,
-      include: { assignedTo: { select: { id: true, name: true } } },
+      omit: { aiSummary: false },
+      include: { assignedTo: { select: { id: true, name: true } }, user: { select: { aiConsentAt: true } } },
     }),
     prisma.admin.findMany({ where: { isActive: true, role: { in: LEAD_ROLES } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }),
     prisma.request.groupBy({
@@ -103,6 +106,7 @@ export default async function SupportPage({ searchParams }: PageProps<"/support"
               createdAt: r.createdAt.toISOString(),
               client: { id: r.userId, name: r.name, phone: r.phone },
               assignedTo: r.assignedTo,
+              ai: canCoach(session.role) && r.type === "MEDICAL_REPORT" ? { state: aiState(r.user?.aiConsentAt), summary: r.aiSummary as ReportSummary | null } : undefined,
             }}
           />
         ))}

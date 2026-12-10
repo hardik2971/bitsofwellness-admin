@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
+import { DietDraftBox, MealAiPanel, ReportAiPanel } from "@/components/coach-ai"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import type { AiState, MealAnalysis, ReportSummary } from "@/lib/ai-types"
 import { formatDate } from "@/lib/format"
 import {
   MEAL_LABELS,
@@ -204,6 +206,7 @@ export type MealRow = {
   rating: string
   reviewedBy: string
   reviewedAt: string | null
+  aiAnalysis: MealAnalysis | null
 }
 
 const RATING_COLORS: Record<string, string> = {
@@ -212,17 +215,18 @@ const RATING_COLORS: Record<string, string> = {
   IMPROVE: "bg-red-100 text-red-800",
 }
 
-export function MealReview({ meal, canReview }: { meal: MealRow; canReview: boolean }) {
+export function MealReview({ meal, canReview, ai }: { meal: MealRow; canReview: boolean; ai: AiState }) {
   const router = useRouter()
   const [rating, setRating] = useState(meal.rating)
   const [feedback, setFeedback] = useState(meal.feedback)
+  const [calories, setCalories] = useState(meal.calories === null ? "" : String(meal.calories))
   const [editing, setEditing] = useState(!meal.reviewedAt && canReview)
   const [busy, setBusy] = useState(false)
 
   async function save() {
     setBusy(true)
     try {
-      await send(`/api/admin/coach/meals/${meal.id}`, "PATCH", { rating, feedback })
+      await send(`/api/admin/coach/meals/${meal.id}`, "PATCH", { rating, feedback, ...(calories === "" ? {} : { calories: Number(calories) }) })
       toast.success("Feedback sent to the client")
       setEditing(false)
       router.refresh()
@@ -253,12 +257,25 @@ export function MealReview({ meal, canReview }: { meal: MealRow; canReview: bool
         <p className="text-sm whitespace-pre-line">{meal.description}</p>
         {editing ? (
           <div className="space-y-2">
-            <div className="flex flex-wrap gap-1.5">
+            <MealAiPanel
+              mealId={meal.id}
+              state={ai}
+              initial={meal.aiAnalysis}
+              onUse={(a) => {
+                setRating(a.rating)
+                setFeedback(a.feedback)
+                setCalories(String(a.kcal))
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
               {MEAL_RATINGS.map((r) => (
                 <Button key={r} type="button" size="sm" variant={rating === r ? "default" : "outline"} onClick={() => setRating(rating === r ? "" : r)}>
                   {MEAL_RATING_LABELS[r]}
                 </Button>
               ))}
+              <label className="ml-auto flex items-center gap-1.5 text-xs">
+                <Input value={calories} onChange={(e) => setCalories(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" className="h-8 w-20" aria-label="Calories" /> kcal
+              </label>
             </div>
             <Textarea value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="Feedback for the client (optional)" rows={2} maxLength={1000} />
             <div className="flex gap-2">
@@ -306,7 +323,7 @@ const DEFAULT_MEALS: PlanMeal[] = [
   { time: "20:00", name: "Dinner", items: "" },
 ]
 
-export function DietPlanEditor({ clientId, current, today }: { clientId: number; current: PlanDraft | null; today: string }) {
+export function DietPlanEditor({ clientId, current, today, ai }: { clientId: number; current: PlanDraft | null; today: string; ai: AiState }) {
   const router = useRouter()
   const [plan, setPlan] = useState<PlanDraft>(
     current ?? { title: "Diet plan", notes: "", startsOn: today, endsOn: "", meals: DEFAULT_MEALS },
@@ -338,6 +355,7 @@ export function DietPlanEditor({ clientId, current, today }: { clientId: number;
 
   return (
     <div className="space-y-4">
+      <DietDraftBox clientId={clientId} state={ai} hasContent={plan.meals.some((m) => m.items.trim())} onDraft={(d) => set({ title: d.title, notes: d.notes, meals: d.meals })} />
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5 sm:col-span-3">
           <Label>Title</Label>
@@ -357,7 +375,7 @@ export function DietPlanEditor({ clientId, current, today }: { clientId: number;
           <div key={i} className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[110px_180px_1fr_auto]">
             <Input type="time" value={m.time} onChange={(e) => setMeal(i, { time: e.target.value })} aria-label="Time" />
             <Input value={m.name} onChange={(e) => setMeal(i, { name: e.target.value })} placeholder="Meal" maxLength={60} aria-label="Meal name" />
-            <Textarea value={m.items} onChange={(e) => setMeal(i, { items: e.target.value })} placeholder="What to eat, one item per line" rows={2} maxLength={1000} />
+            <Textarea value={m.items} onChange={(e) => setMeal(i, { items: e.target.value })} placeholder="What to eat, one item per line" rows={Math.min(8, Math.max(2, m.items.split("\n").length))} maxLength={1000} />
             <Button variant="ghost" size="sm" onClick={() => set({ meals: plan.meals.filter((_, j) => j !== i) })}>
               Remove
             </Button>
@@ -393,6 +411,8 @@ export type RequestRow = {
   createdAt: string
   client: { id: number | null; name: string; phone: string }
   assignedTo: { id: number; name: string } | null
+  /** Set for coaches on medical reports. */
+  ai?: { state: AiState; summary: ReportSummary | null }
 }
 
 export function RequestCard({ r, staff, showClient = true }: { r: RequestRow; staff: { id: number; label: string }[]; showClient?: boolean }) {
@@ -465,6 +485,7 @@ export function RequestCard({ r, staff, showClient = true }: { r: RequestRow; st
             )}
           </a>
         )}
+        {r.ai && r.attachmentUrl && <ReportAiPanel requestId={r.id} state={r.ai.state} initial={r.ai.summary} />}
         {r.reply && (
           <p className="border-primary/40 border-l-2 pl-3 text-sm">
             <span className="text-muted-foreground text-xs">Reply shown to the client</span>

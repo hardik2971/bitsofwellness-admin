@@ -10,6 +10,8 @@ import { canCoach, MEAL_LABELS, MEAL_RATING_LABELS, MEAL_RATINGS } from "@/lib/r
 const body = z.object({
   feedback: z.string().trim().max(1000).default(""),
   rating: z.enum(MEAL_RATINGS).or(z.literal("")),
+  // Sent when the coach accepts or corrects the calorie figure; left out, it stays as it is.
+  calories: z.number().int().min(0).max(5000).optional(),
 })
 
 /** The coach's review of a logged meal. */
@@ -22,7 +24,7 @@ export const PATCH = handle(async (req: Request, ctx: RouteContext<"/api/admin/c
   if (!input.feedback && !input.rating) throw new HttpError(400, "Add a rating or a comment")
   await prisma.mealLog.update({
     where: { id },
-    data: { feedback: input.feedback, rating: input.rating, reviewedById: session.adminId, reviewedAt: new Date() },
+    data: { feedback: input.feedback, rating: input.rating, calories: input.calories, reviewedById: session.adminId, reviewedAt: new Date() },
   })
   const verdict = [input.rating ? MEAL_RATING_LABELS[input.rating] : "", input.feedback].filter(Boolean).join(" · ")
   notifyUser(meal.userId, { title: `Your coach reviewed your ${(MEAL_LABELS[meal.meal] ?? "meal").toLowerCase()}`, body: verdict, link: "meals" })

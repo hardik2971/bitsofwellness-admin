@@ -1,8 +1,12 @@
 import { PrismaClient } from "@prisma/client"
 
-// Reuse one client across hot reloads in development.
-const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
+// AI summaries of medical reports are for coaches only, so they're left out of every query
+// unless it asks for them (omit: { aiSummary: false } or select).
+const create = () => new PrismaClient({ omit: { request: { aiSummary: true } } })
 
-export const prisma = globalForPrisma.prisma ?? new PrismaClient()
+// Reuse one client across hot reloads in development.
+const globalForPrisma = globalThis as unknown as { prisma?: ReturnType<typeof create> }
+
+export const prisma = globalForPrisma.prisma ?? create()
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma

@@ -74,3 +74,26 @@ export const MIME_BY_EXT: Record<string, string> = {
   ".gif": "image/gif",
   ".pdf": "application/pdf",
 }
+
+const BLOB_HOST = /^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/i
+
+/**
+ * Reads back a file saved by saveUpload. Links come from the app, so only our own places are
+ * opened (the uploads folder and Vercel Blob); anything else returns null.
+ */
+export async function loadUpload(url: string): Promise<Buffer | null> {
+  try {
+    const u = new URL(url, "http://local")
+    if (u.protocol === "https:" && BLOB_HOST.test(u.hostname)) {
+      const res = await fetch(u, { redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store" })
+      if (!res.ok || Number(res.headers.get("content-length") ?? 0) > MAX_PDF_BYTES) return null
+      const data = Buffer.from(await res.arrayBuffer())
+      return data.length <= MAX_PDF_BYTES ? data : null
+    }
+    if (!u.pathname.startsWith("/uploads/")) return null
+    const file = resolveUploadPath(decodeURIComponent(u.pathname.slice("/uploads/".length)).split("/"))
+    return file ? await fs.readFile(/*turbopackIgnore: true*/ file) : null
+  } catch {
+    return null
+  }
+}

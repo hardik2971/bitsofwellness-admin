@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { aiState } from "@/lib/ai"
+import type { MealAnalysis, ReportSummary } from "@/lib/ai-types"
 import { requireAdmin } from "@/lib/auth"
 import { assignableCoaches, clientScope, dayString, openRequestWhere, planMeals, todayIST } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
@@ -46,7 +48,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     prisma.chatMessage.findMany({ where: { userId: id }, orderBy: { id: "desc" }, take: 200, include: { sender: { select: { name: true } } } }),
     prisma.mealLog.findMany({ where: { userId: id }, orderBy: [{ day: "desc" }, { createdAt: "desc" }], take: 120, include: { reviewedBy: { select: { name: true } } } }),
     prisma.dietPlan.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 10, include: { createdBy: { select: { name: true } } } }),
-    prisma.request.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 50, include: { assignedTo: { select: { id: true, name: true } } } }),
+    prisma.request.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 50, omit: { aiSummary: false }, include: { assignedTo: { select: { id: true, name: true } } } }),
     assignableCoaches(session),
     prisma.admin.findMany({ where: { isActive: true, role: { in: LEAD_ROLES } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }),
     prisma.request.count({ where: { userId: id, ...openRequestWhere } }),
@@ -61,6 +63,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   const coachOptions = coaches.map((c) => ({ id: c.id, label: `${c.name} · ${roleLabel(c.role)}` }))
   const staffOptions = staff.map((s) => ({ id: s.id, label: `${s.name} · ${roleLabel(s.role)}` }))
   const mayCoach = canCoach(session.role)
+  const ai = aiState(client.aiConsentAt)
 
   const mealsByDay = new Map<string, typeof meals>()
   for (const m of meals) {
@@ -173,6 +176,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
                   <MealReview
                     key={m.id}
                     canReview={mayCoach}
+                    ai={ai}
                     meal={{
                       id: m.id,
                       day,
@@ -184,6 +188,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
                       rating: m.rating,
                       reviewedBy: m.reviewedBy?.name ?? "",
                       reviewedAt: m.reviewedAt?.toISOString() ?? null,
+                      aiAnalysis: mayCoach ? (m.aiAnalysis as MealAnalysis | null) : null,
                     }}
                   />
                 ))}
@@ -198,6 +203,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
                   <DietPlanEditor
                     clientId={client.id}
                     today={todayIST()}
+                    ai={ai}
                     current={
                       active
                         ? { title: active.title, notes: active.notes, startsOn: dayString(active.startsOn), endsOn: active.endsOn ? dayString(active.endsOn) : "", meals: planMeals(active.meals) }
@@ -256,6 +262,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
                   createdAt: r.createdAt.toISOString(),
                   client: { id: client.id, name: client.name, phone: client.phone },
                   assignedTo: r.assignedTo,
+                  ai: mayCoach && r.type === "MEDICAL_REPORT" ? { state: ai, summary: r.aiSummary as ReportSummary | null } : undefined,
                 }}
               />
             ))}

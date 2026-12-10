@@ -192,6 +192,8 @@ model AppUser {
   coachId      Int?
   coach        Admin?        @relation("Coach", fields: [coachId], references: [id], onDelete: SetNull)
   coachSince   DateTime?
+  /// When the client agreed to AI help for their coach. Null = no photos, reports or profile data go to the AI.
+  aiConsentAt  DateTime?
   sessions     AppSession[]
   chatMessages ChatMessage[]
   dietPlans    DietPlan[]
@@ -332,6 +334,8 @@ model Request {
   assignedToId  Int?
   assignedTo    Admin?    @relation("RequestAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   resolvedAt    DateTime?
+  /// AI summary of an attached medical report, for staff only
+  aiSummary     Json?
 
   @@index([userId])
   @@index([assignedToId])
@@ -856,6 +860,8 @@ model MealLog {
   rating       String    @default("") @db.VarChar(16)
   reviewedById Int?
   reviewedAt   DateTime?
+  /// AI estimate for the coach (never sent to the client as is)
+  aiAnalysis   Json?
   createdAt    DateTime  @default(now())
   user         AppUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
   reviewedBy   Admin?    @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
@@ -930,4 +936,18 @@ model PushCampaign {
   createdById Int?
   createdAt   DateTime @default(now())
   createdBy   Admin?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+}
+
+/// One row per AI request: daily limit and cost tracking. No health data is kept here.
+model AiUsage {
+  id           Int      @id @default(autoincrement())
+  kind         String   @db.VarChar(20) // MEAL, REPORT, DIET_PLAN
+  adminId      Int?
+  model        String   @default("") @db.VarChar(60)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  ok           Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
 }
