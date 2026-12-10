@@ -3,24 +3,57 @@
 /* eslint-disable @next/next/no-img-element -- images come from our own /uploads route */
 import { Delete02Icon, ImageUpload01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { useRef, useState } from "react"
-import { toast } from "sonner"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { shrinkImage } from "@/lib/shrink-image"
 
-export function ImageField({ value, onChange }: { value: string; onChange: (url: string) => void }) {
+export function ImageField({
+  value,
+  onChange,
+  onUploading,
+}: {
+  value: string
+  onChange: (url: string) => void
+  /** Told when an upload starts and ends, so the form can wait for it before saving. */
+  onUploading?: (busy: boolean) => void
+}) {
   const input = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState("")
+  // The photo just uploaded: shown with a reminder until the form is saved.
+  const [fresh, setFresh] = useState("")
+
+  // Closing the form drops a running upload, so it can't land in the next form opened.
+  const open = useRef(false)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
 
   async function upload(file: File) {
+    setError("")
     setUploading(true)
-    const form = new FormData()
-    form.append("file", file)
-    const res = await fetch("/api/admin/upload", { method: "POST", body: form })
-    const data = await res.json().catch(() => ({}))
-    setUploading(false)
-    if (!res.ok) return toast.error(data.error ?? "Upload failed")
-    onChange(data.url)
+    onUploading?.(true)
+    try {
+      const form = new FormData()
+      form.append("file", await shrinkImage(file))
+      const res = await fetch("/api/admin/upload", { method: "POST", body: form }).catch(() => null)
+      const data = (await res?.json().catch(() => null)) ?? {}
+      if (!res?.ok || !data.url) {
+        throw new Error(data.error ?? (res?.status === 413 ? "The photo is too big. Use one under 4 MB." : "Please check your connection and try again."))
+      }
+      if (!open.current) return
+      onChange(data.url)
+      setFresh(data.url)
+    } catch (e) {
+      setError(`Photo not uploaded. ${(e as Error).message}`)
+    } finally {
+      setUploading(false)
+      onUploading?.(false)
+    }
   }
 
   return (
@@ -36,7 +69,7 @@ export function ImageField({ value, onChange }: { value: string; onChange: (url:
         <input
           ref={input}
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
+          accept="image/*"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0]
@@ -54,7 +87,17 @@ export function ImageField({ value, onChange }: { value: string; onChange: (url:
             Remove
           </Button>
         )}
-        <p className="text-muted-foreground text-xs">JPG, PNG or WEBP, up to 5 MB</p>
+        {error ? (
+          <p role="alert" className="text-destructive text-sm">
+            {error}
+          </p>
+        ) : value && value === fresh ? (
+          <p role="status" className="text-primary text-sm font-medium">
+            Photo ready. Press Save to keep it.
+          </p>
+        ) : (
+          <p className="text-muted-foreground text-xs">JPG, PNG or WEBP. Big photos are made smaller for you.</p>
+        )}
       </div>
     </div>
   )

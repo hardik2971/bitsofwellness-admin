@@ -64,6 +64,7 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
   const [creating, setCreating] = useState(false)
   const [values, setValues] = useState<FormValues>({})
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
   // Why the last save didn't go through. Stays by the Save button until it is fixed.
   const [saveError, setSaveError] = useState<{ missing: boolean; text: string } | null>(null)
   const [deleting, setDeleting] = useState<Row | null>(null)
@@ -322,6 +323,7 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
               values={values}
               rawRow={editing ?? undefined}
               showMissing={saveError?.missing}
+              onUploading={setUploading}
               onChange={(name, value) => setValues((v) => ({ ...v, [name]: value }))}
             />
           </fieldset>
@@ -335,8 +337,8 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
               {viewOnly ? "Close" : "Cancel"}
             </Button>
             {!viewOnly && (
-              <Button onClick={save} disabled={saving}>
-                {saving ? "Saving…" : "Save"}
+              <Button onClick={save} disabled={saving || uploading}>
+                {saving ? "Saving…" : uploading ? "Uploading photo…" : "Save"}
               </Button>
             )}
           </SheetFooter>

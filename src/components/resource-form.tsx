@@ -77,6 +77,7 @@ export function ResourceForm({
   onChange,
   rawRow,
   showMissing,
+  onUploading,
 }: {
   fields: Field[]
   values: FormValues
@@ -84,6 +85,8 @@ export function ResourceForm({
   rawRow?: Record<string, unknown>
   /** Mark required fields that are still empty (after a failed save). */
   showMissing?: boolean
+  /** Told when a photo upload starts and ends: saving in between would lose the photo. */
+  onUploading?: (busy: boolean) => void
 }) {
   const missing = new Set(showMissing ? missingFields(fields, values).map((f) => f.name) : [])
   return (
@@ -120,7 +123,7 @@ export function ResourceForm({
                 onChange={(e) => onChange(f.name, e.target.value)}
               />
             ) : f.type === "image" ? (
-              <ImageField value={String(v ?? "")} onChange={(url) => onChange(f.name, url)} />
+              <ImageField value={String(v ?? "")} onChange={(url) => onChange(f.name, url)} onUploading={onUploading} />
             ) : f.type === "select" ? (
               <Select value={String(v ?? "")} onValueChange={(val) => onChange(f.name, val)}>
                 <SelectTrigger id={id} aria-invalid={invalid} className="w-full">
