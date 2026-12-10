@@ -12,7 +12,16 @@ export type InvoiceBusiness = {
   phone: string
   email: string
   methodLabel: string
+  /** GST already worked out (marketplace). Otherwise it's taken out of the amount using gstPercent. */
+  tax?: number
+  /** One row per item, before GST. Otherwise the payment's description and amount. */
+  lines?: { text: string; amount: number }[]
+  /** More about the buyer: company, address, GSTIN. */
+  billTo?: string[]
 }
+
+/** Stored numbers are 10 Indian digits, or carry their country code with or without the plus. */
+export const intlPhone = (phone: string) => (phone.startsWith("+") ? phone : phone.length === 10 ? `+91${phone}` : `+${phone}`)
 
 const GREEN = rgb(0.106, 0.369, 0.125)
 const INK = rgb(0.13, 0.13, 0.13)
@@ -102,10 +111,14 @@ export async function buildInvoicePdf(p: Payment, b: InvoiceBusiness) {
   y -= 15
   text(p.name || "Customer", M, y, { size: 11, f: bold })
   y -= 14
-  text(`+91 ${p.phone}`, M, y, { size: 10, color: MUTED })
+  text(intlPhone(p.phone).replace("+91", "+91 "), M, y, { size: 10, color: MUTED })
   if (p.email) {
     y -= 13
     text(p.email, M, y, { size: 10, color: MUTED })
+  }
+  for (const line of (b.billTo ?? []).flatMap((t) => wrap(t, font, 10, 330))) {
+    y -= 13
+    text(line, M, y, { size: 10, color: MUTED })
   }
   y -= 30
 
@@ -114,12 +127,15 @@ export async function buildInvoicePdf(p: Payment, b: InvoiceBusiness) {
   text("Description", M + 10, y + 1, { size: 9, f: bold })
   text("Amount", W - M - 10, y + 1, { size: 9, f: bold, right: true })
   y -= 26
-  const descLines = wrap(p.description, font, 10, 330)
-  descLines.forEach((line, i) => text(line, M + 10, y - i * 13, { size: 10 }))
   const gst = b.gstPercent > 0
-  const taxable = gst ? p.amount / (1 + b.gstPercent / 100) : p.amount
-  text(money(gst ? taxable : p.amount), W - M - 10, y, { size: 10, right: true })
-  y -= descLines.length * 13 + 12
+  const taxable = b.tax !== undefined ? p.amount - b.tax : gst ? p.amount / (1 + b.gstPercent / 100) : p.amount
+  for (const row of b.lines?.length ? b.lines : [{ text: p.description, amount: taxable }]) {
+    const descLines = wrap(row.text, font, 10, 330)
+    descLines.forEach((line, i) => text(line, M + 10, y - i * 13, { size: 10 }))
+    text(money(row.amount), W - M - 10, y, { size: 10, right: true })
+    y -= descLines.length * 13 + 5
+  }
+  y -= 7
   page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: LINE })
   y -= 18
 
@@ -128,8 +144,13 @@ export async function buildInvoicePdf(p: Payment, b: InvoiceBusiness) {
   if (gst) {
     const tax = p.amount - taxable
     totals.push(["Taxable value", money(taxable), false])
-    totals.push([`CGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
-    totals.push([`SGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
+    if (b.tax !== undefined) {
+      // Marketplace buyers can be in any state or country, so GST isn't split into CGST and SGST.
+      totals.push([`GST @ ${b.gstPercent}%`, money(tax), false])
+    } else {
+      totals.push([`CGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
+      totals.push([`SGST @ ${b.gstPercent / 2}%`, money(tax / 2), false])
+    }
   }
   totals.push(["Total paid", money(p.amount), true])
   for (const [k, v, strong] of totals) {

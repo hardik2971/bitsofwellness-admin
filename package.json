@@ -14,7 +14,8 @@
     "postinstall": "prisma generate",
     "tunnel": "node scripts/db-tunnel.mjs",
     "dev:remote": "node scripts/dev-remote.mjs",
-    "db:import-website": "tsx prisma/import-website-content.ts"
+    "db:import-website": "tsx prisma/import-website-content.ts",
+    "db:import-marketplace": "tsx prisma/import-marketplace.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",

@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge"
 import { formatDate, humanize } from "@/lib/format"
 import type { FieldType } from "@/lib/resources"
 
-const MONEY = new Set(["price", "mrp", "total"])
+const MONEY = new Set(["price", "mrp", "total", "oldPrice"])
 
 const STATUS_STYLES: Record<string, string> = {
   PLACED: "bg-amber-100 text-amber-800",
@@ -17,6 +17,11 @@ const STATUS_STYLES: Record<string, string> = {
   NEW: "bg-amber-100 text-amber-800",
   CONTACTED: "bg-sky-100 text-sky-800",
   CLOSED: "bg-zinc-200 text-zinc-700",
+  PENDING: "bg-amber-100 text-amber-800",
+  PAID: "bg-emerald-100 text-emerald-800",
+  REFUNDED: "bg-rose-100 text-rose-800",
+  IN_PROGRESS: "bg-sky-100 text-sky-800",
+  COMPLETED: "bg-emerald-100 text-emerald-800",
 }
 
 export function Cell({ name, type, value }: { name: string; type: FieldType; value: unknown }) {

@@ -721,6 +721,7 @@ model ContactMessage {
   phone     String      @default("")
   subject   String      @default("")
   message   String      @db.Text
+  source    String      @default("WEBSITE") @db.VarChar(20) // WEBSITE, MARKETPLACE
   status    InboxStatus @default(NEW)
   note      String?     @db.Text
   createdAt DateTime    @default(now())
@@ -763,7 +764,7 @@ enum ApplicationStatus {
 model Payment {
   id               Int           @id @default(autoincrement())
   ref              String        @unique @db.VarChar(32) // unguessable public reference
-  purpose          String        @default("PLAN") // PLAN, ORDER, OTHER
+  purpose          String        @default("PLAN") // PLAN, ORDER, MARKET, OTHER
   description      String        @db.VarChar(255)
   amount           Int // rupees
   currency         String        @default("INR") @db.VarChar(3)
@@ -779,9 +780,10 @@ model Payment {
   name             String        @default("")
   phone            String        @db.VarChar(20)
   email            String        @default("")
-  source           String        @default("ADMIN") // ADMIN, WEBSITE, APP
+  source           String        @default("ADMIN") // ADMIN, WEBSITE, APP, MARKETPLACE
   planId           Int?
   orderId          Int?
+  marketOrderId    Int?
   subscriptionId   Int?
   leadId           Int?
   userId           Int?
@@ -798,6 +800,7 @@ model Payment {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
   order            Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  marketOrder      MarketOrder?  @relation(fields: [marketOrderId], references: [id], onDelete: SetNull)
   spinWin          SpinWin?      @relation(fields: [spinWinId], references: [id], onDelete: SetNull)
   subscription     Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
   lead             Lead?         @relation(fields: [leadId], references: [id], onDelete: SetNull)
@@ -979,4 +982,135 @@ model AiUsage {
   createdAt    DateTime @default(now())
 
   @@index([createdAt])
+}
+
+// ------------------------------------------------------------------ Marketplace
+// The app source-code shop (marketplace-bitsofwellness.vercel.app). Separate from Product and
+// Order, which are the Herbalife store in the mobile app.
+
+model MarketProduct {
+  id            Int       @id @default(autoincrement())
+  slug          String    @unique
+  name          String
+  title         String    @db.VarChar(255)
+  type          String    @default("app") @db.VarChar(10) // app, addon
+  category      String
+  price         Int
+  oldPrice      Int       @default(0)
+  /// 0 = worked out from the price (see extendedPriceOf in lib/market.ts).
+  extendedPrice Int       @default(0)
+  tagline       String    @default("") @db.VarChar(255)
+  summary       String    @db.Text
+  image         String    @default("") @db.VarChar(500)
+  chips         Json
+  techStack     Json
+  integrations  Json
+  version       String    @default("1.0.0")
+  platform      String    @default("")
+  releasedAt    DateTime?
+  updatedOn     DateTime?
+  rating        Float     @default(0)
+  sales         Int       @default(0)
+  icon          String    @default("leaf") @db.VarChar(20)
+  themeFrom     String    @default("#1E7A16") @db.VarChar(9)
+  themeTo       String    @default("#3FA51F") @db.VarChar(9)
+  themeInk      String    @default("light") @db.VarChar(5) // light, dark
+  /// Only ever sent to customers who have paid for the product.
+  downloadUrl   String    @default("") @db.VarChar(1000)
+  isFeatured    Boolean   @default(false)
+  isNew         Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  sortOrder     Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+/// Installation service plans.
+model MarketPlan {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  name      String
+  price     Int
+  oldPrice  Int      @default(0)
+  note      String   @default("")
+  support   String   @default("None")
+  features  Json
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MarketCustomer {
+  id           Int           @id @default(autoincrement())
+  firstName    String
+  lastName     String
+  email        String        @unique
+  countryCode  String        @default("+91") @db.VarChar(6)
+  phone        String        @db.VarChar(20)
+  company      String        @default("")
+  country      String        @default("India")
+  newsletter   Boolean       @default(false)
+  passwordHash String
+  failedLogins Int           @default(0)
+  lockedUntil  DateTime?
+  isActive     Boolean       @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  orders       MarketOrder[]
+}
+
+model MarketOrder {
+  id            Int             @id @default(autoincrement())
+  orderNo       String          @unique @db.VarChar(40)
+  customerId    Int?
+  /// [{ slug, name, title, license, plan, planName, licensePrice, planPrice, total, qty, price }]
+  items         Json
+  subtotal      Int
+  gstPercent    Float           @default(0)
+  tax           Int             @default(0)
+  total         Int
+  paymentStatus String          @default("PENDING") @db.VarChar(10) // PENDING, PAID, REFUNDED
+  status        String          @default("NEW") @db.VarChar(20) // NEW, IN_PROGRESS, COMPLETED, CANCELLED
+  name          String
+  email         String
+  phone         String          @db.VarChar(20)
+  company       String          @default("")
+  gstin         String          @default("") @db.VarChar(15)
+  address       String          @db.VarChar(400)
+  country       String          @default("India")
+  /// Shown to the customer on their account page (licence key, delivery link...).
+  customerNote  String?         @db.Text
+  note          String?         @db.Text
+  paidAt        DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  customer      MarketCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  payments      Payment[]
+
+  @@index([customerId])
+  @@index([createdAt])
+}
+
+model MarketReview {
+  id        Int      @id @default(autoincrement())
+  name      String
+  topic     String   @default("")
+  text      String   @db.Text
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MarketFaq {
+  id         Int      @id @default(autoincrement())
+  question   String   @db.VarChar(255)
+  answer     String   @db.Text
+  showOnHome Boolean  @default(false)
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }

@@ -186,7 +186,7 @@ export function PaymentRows({ rows }: { rows: PaymentRow[] }) {
                 <TableCell className="text-sm">{r.status === "PAID" ? r.method : "—"}</TableCell>
                 <TableCell className="text-muted-foreground text-sm">
                   {formatDate(r.createdAt)}
-                  <p className="text-xs">{r.createdBy ?? (r.source === "APP" ? "App" : r.source === "WEBSITE" ? "Website" : "")}</p>
+                  <p className="text-xs">{r.createdBy ?? (r.source === "APP" ? "App" : r.source === "WEBSITE" ? "Website" : r.source === "MARKETPLACE" ? "Marketplace" : "")}</p>
                 </TableCell>
                 <TableCell>
                   <DropdownMenu>

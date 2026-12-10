@@ -62,7 +62,7 @@ function ReadOnlyValue({ field, value }: { field: Field; value: unknown }) {
   const text =
     field.type === "date" || field.type === "datetime"
       ? formatDate(value, field.type === "datetime")
-      : opt?.label ?? (field.name === "total" || field.name === "price" ? `₹${Number(value).toLocaleString("en-IN")}` : String(value ?? "—"))
+      : opt?.label ?? (["total", "price", "subtotal", "tax"].includes(field.name) ? `₹${Number(value).toLocaleString("en-IN")}` : String(value ?? "—"))
   return <p className="bg-muted/60 rounded-md px-3 py-2 text-sm">{text || "—"}</p>
 }
 
@@ -146,11 +146,19 @@ export function ResourceForm({
                         ? "datetime-local"
                         : "text"
                 }
+                list={f.suggestions ? `${id}-list` : undefined}
                 step={f.type === "float" ? "0.1" : f.type === "int" ? "1" : undefined}
                 value={String(v ?? "")}
                 placeholder={f.placeholder}
                 onChange={(e) => onChange(f.name, e.target.value)}
               />
+            )}
+            {f.suggestions && (
+              <datalist id={`${id}-list`}>
+                {f.suggestions.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
             )}
             {f.help && !f.readOnly && <p className="text-muted-foreground text-xs">{f.help}</p>}
           </div>

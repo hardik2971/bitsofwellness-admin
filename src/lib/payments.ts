@@ -2,14 +2,14 @@ import "server-only"
 
 import crypto from "node:crypto"
 
-import type { Payment, Prisma, SpinWin } from "@prisma/client"
+import type { MarketOrder, Payment, Prisma, SpinWin } from "@prisma/client"
 
 import { userForPhone } from "./app-api"
 import { HttpError } from "./auth"
 import { autoAssignCoach } from "./coaching"
 import { logActivity } from "./crm"
 import { prisma } from "./db"
-import { buildInvoicePdf } from "./invoice"
+import { buildInvoicePdf, intlPhone } from "./invoice"
 import { mailConfigured, sendMail } from "./mail"
 import { upgradeQuote } from "./plan-tiers"
 import { discountFor, lockWin, redeemWin, usableWin } from "./spin"
@@ -65,6 +65,8 @@ export function safeReturnUrl(url: string | undefined | null) {
       .split(",")
       .map((h) => h.trim())
       .filter(Boolean)
+    // The marketplace always counts, whatever the list says.
+    allowed.push(new URL(process.env.MARKETPLACE_URL || "https://marketplace-bitsofwellness.vercel.app").hostname)
     if (!allowed.includes(u.hostname)) return null
     if (u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") return null
     return u
@@ -219,7 +221,13 @@ export async function createPaymentLink(p: NewPayment, returnUrl?: URL | null) {
     win,
   )
 
-  const callback = returnUrl ? new URL(returnUrl) : new URL(appReturnUrl(payment.ref))
+  const saved = await openLink(payment, new URL(returnUrl ?? appReturnUrl(payment.ref)))
+  if (lead) await logActivity(lead, p.createdById ?? null, "PAYMENT", `Payment link for ₹${saved.amount} sent: ${saved.description}`)
+  return saved
+}
+
+/** Gets the Razorpay page for a saved payment. If Razorpay refuses, the payment is marked failed. */
+async function openLink(payment: Payment, callback: URL) {
   callback.searchParams.set("ref", payment.ref)
   try {
     const link = await razorpay<RazorpayLink>("/payment_links", {
@@ -232,24 +240,58 @@ export async function createPaymentLink(p: NewPayment, returnUrl?: URL | null) {
         reference_id: payment.ref,
         customer: {
           name: payment.name || undefined,
-          contact: payment.phone.length === 10 ? `+91${payment.phone}` : `+${payment.phone}`,
+          contact: intlPhone(payment.phone),
           email: payment.email || undefined,
         },
         notify: { sms: false, email: false }, // staff share it on WhatsApp; the app/website redirect straight to it
         reminder_enable: false,
-        expire_by: Math.floor(expiresAt.getTime() / 1000),
+        expire_by: payment.expiresAt ? Math.floor(payment.expiresAt.getTime() / 1000) : undefined,
         callback_url: callback.toString(),
         callback_method: "get",
         notes: { ref: payment.ref, purpose: payment.purpose },
       },
     })
-    const saved = await prisma.payment.update({ where: { id: payment.id }, data: { gatewayLinkId: link.id, linkUrl: link.short_url } })
-    if (lead) await logActivity(lead, p.createdById ?? null, "PAYMENT", `Payment link for ₹${saved.amount} sent: ${saved.description}`)
-    return saved
+    return await prisma.payment.update({ where: { id: payment.id }, data: { gatewayLinkId: link.id, linkUrl: link.short_url } })
   } catch (e) {
     await prisma.payment.update({ where: { id: payment.id }, data: { status: "FAILED", note: `Could not create the link: ${(e as Error).message}` } })
     throw e
   }
+}
+
+/**
+ * The Razorpay page for a marketplace order: the one already open, or a new one. Marketplace buyers
+ * aren't wellness clients, so no app user or sales lead is created for them.
+ */
+export async function marketPaymentLink(order: MarketOrder, returnUrl: URL) {
+  if (order.paymentStatus !== "PENDING") throw new HttpError(409, "This order is already paid")
+  if (order.status === "CANCELLED") throw new HttpError(409, "This order was cancelled")
+  if (!razorpayConfigured()) throw new HttpError(503, "Online payments aren't set up yet (Razorpay keys missing)")
+  const open = await prisma.payment.findFirst({
+    where: { marketOrderId: order.id, status: "PENDING", linkUrl: { not: "" } },
+    orderBy: { id: "desc" },
+  })
+  if (open) {
+    const fresh = await syncPayment(open)
+    if (fresh.status === "PAID") throw new HttpError(409, "This order is already paid")
+    if (fresh.status === "PENDING") return fresh
+  }
+  const days = Math.min(30, Math.max(1, Number(await setting("payments.linkExpiryDays", "7")) || 7))
+  const items = (order.items as { name?: string }[]).map((i) => i.name).join(", ")
+  const payment = await prisma.payment.create({
+    data: {
+      ref: newRef(),
+      purpose: "MARKET",
+      description: `Marketplace ${order.orderNo}: ${items}`.slice(0, 250),
+      amount: order.total,
+      name: order.name,
+      phone: order.phone,
+      email: order.email,
+      source: "MARKETPLACE",
+      marketOrderId: order.id,
+      expiresAt: new Date(Date.now() + days * 86_400_000),
+    },
+  })
+  return openLink(payment, returnUrl)
 }
 
 /** Records money received outside Razorpay (cash, UPI to our account, bank transfer, card machine). */
@@ -399,6 +441,9 @@ export async function markPaid(
     })
     await prisma.order.updateMany({ where: { id: payment.orderId, status: "PLACED" }, data: { status: "CONFIRMED" } })
   }
+  if (payment.purpose === "MARKET" && payment.marketOrderId) {
+    await prisma.marketOrder.updateMany({ where: { id: payment.marketOrderId }, data: { paymentStatus: "PAID", paidAt: new Date() } })
+  }
   payment = await prisma.payment.update({ where: { id }, data })
   if (payment.spinWinId) await redeemWin(prisma, payment.spinWinId, `${payment.description} · ${payment.invoiceNo}`)
 
@@ -447,6 +492,7 @@ export async function invoicePdf(payment: Payment) {
   const keys = ["invoice.businessName", "invoice.address", "invoice.gstin", "invoice.gstPercent", "invoice.footer", "support.phone", "support.email"]
   const rows = await prisma.setting.findMany({ where: { key: { in: keys } } })
   const s = Object.fromEntries(rows.map((r) => [r.key, r.value]))
+  const market = payment.marketOrderId ? await prisma.marketOrder.findUnique({ where: { id: payment.marketOrderId } }) : null
   return buildInvoicePdf(payment, {
     businessName: s["invoice.businessName"] || "Bitsofwellness",
     address: s["invoice.address"] ?? "",
@@ -456,6 +502,15 @@ export async function invoicePdf(payment: Payment) {
     phone: s["support.phone"] ?? "",
     email: s["support.email"] ?? "",
     methodLabel: methodLabel(payment.method, payment.reference),
+    // Marketplace prices are before GST, and business buyers need their own details on the invoice.
+    ...(market
+      ? {
+          gstPercent: market.gstPercent,
+          tax: market.tax,
+          lines: (market.items as { name: string; total: number }[]).map((i) => ({ text: i.name, amount: i.total })),
+          billTo: [market.company, market.address, market.country, market.gstin && `GSTIN: ${market.gstin}`].filter(Boolean),
+        }
+      : {}),
   })
 }
 

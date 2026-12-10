@@ -28,6 +28,8 @@ export type Field = {
   readOnly?: boolean
   help?: string
   placeholder?: string
+  /** Offered while typing in a text field; other values are fine too. */
+  suggestions?: string[]
   /** Limits for int and float fields. */
   min?: number
   max?: number
@@ -37,7 +39,7 @@ export type Field = {
   slug?: boolean
 }
 
-export type ResourceGroup = "Content" | "Website" | "Store" | "Engagement" | "Customers" | "Sales" | "System"
+export type ResourceGroup = "Content" | "Website" | "Store" | "Marketplace" | "Engagement" | "Customers" | "Sales" | "System"
 
 export type Resource = {
   key: string
@@ -281,7 +283,7 @@ export const RESOURCES: Resource[] = [
     singular: "Product",
     group: "Store",
     icon: "product",
-    description: "Store catalogue. “Featured” products appear under Newly Launched.",
+    description: "The Herbalife store in the mobile app. “Featured” products appear under Newly Launched.",
     imageField: "image",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
@@ -523,6 +525,192 @@ export const RESOURCES: Resource[] = [
     orderBy: contentOrder,
   },
 
+  // ------------------------------------------------------------- Marketplace (app source-code shop)
+  {
+    key: "market-products",
+    model: "marketProduct",
+    title: "Marketplace Products",
+    singular: "Marketplace product",
+    group: "Marketplace",
+    icon: "product",
+    description: "App source code sold on the marketplace website. Changes show there within a minute or two.",
+    imageField: "image",
+    fields: [
+      { name: "name", label: "Short name", type: "text", required: true, placeholder: "FreshCart" },
+      { name: "title", label: "Full title", type: "text", required: true },
+      { name: "slug", label: "Web address", type: "text", slug: true, required: true, help: "Page at /products/<this>. Don't change it once the product has been sold." },
+      { name: "type", label: "Type", type: "select", required: true, default: "app", options: [{ label: "App", value: "app" }, { label: "Add-on", value: "addon" }] },
+      {
+        name: "category",
+        label: "Category",
+        type: "text",
+        required: true,
+        suggestions: ["Add-ons", "Business and Service", "eCommerce and Marketplace", "Education and LMS", "Health and Fitness"],
+        help: "Pick one or type a new one. The marketplace makes its category filter from these.",
+      },
+      { name: "price", label: "Price (₹)", type: "int", required: true, min: 1, help: "Regular licence, before GST" },
+      { name: "oldPrice", label: "Old price (₹)", type: "int", default: 0, min: 0, help: "Shown crossed out. 0 = none" },
+      { name: "extendedPrice", label: "Extended licence price (₹)", type: "int", default: 0, min: 0, help: "0 = worked out for you (about 41.6 times the regular price)" },
+      { name: "downloadUrl", label: "Download link", type: "text", placeholder: "https://…", help: "Where the files are (Google Drive, Dropbox…). Only customers who have paid see it, with their order." },
+      { name: "image", label: "Cover photo", type: "image", help: "Without one, a cover is drawn from the colours and icon below." },
+      { name: "tagline", label: "Tagline", type: "text", required: true },
+      { name: "summary", label: "Summary", type: "textarea", required: true },
+      { name: "chips", label: "What's included", type: "list", required: true, help: "One per line, e.g. Customer App" },
+      { name: "techStack", label: "Tech stack", type: "list", default: [], help: "One per line" },
+      { name: "integrations", label: "Integrations", type: "list", default: [], help: "One per line" },
+      { name: "version", label: "Version", type: "text", default: "1.0.0" },
+      { name: "platform", label: "Software version", type: "text", placeholder: "Flutter 3.x" },
+      { name: "releasedAt", label: "Released on", type: "date" },
+      { name: "updatedOn", label: "Last updated on", type: "date" },
+      { name: "rating", label: "Rating (0 to 5)", type: "float", default: 0, min: 0, max: 5, help: "Use your real average. 0 hides it." },
+      { name: "sales", label: "Number of sales", type: "int", default: 0, min: 0, help: "Use your real number. 0 hides it." },
+      {
+        name: "icon",
+        label: "Cover icon",
+        type: "select",
+        default: "leaf",
+        options: opts("cart", "salad", "chef", "store", "brain", "yoga", "clinic", "news", "recipe", "pill", "leaf", "card", "cup", "dumbbell", "spa", "bike", "sprout", "droplet", "moon", "cookie", "headphones"),
+      },
+      { name: "themeFrom", label: "Cover colour 1", type: "color", default: "#1E7A16" },
+      { name: "themeTo", label: "Cover colour 2", type: "color", default: "#3FA51F" },
+      { name: "themeInk", label: "Cover text", type: "select", default: "light", options: [{ label: "White text", value: "light" }, { label: "Dark text", value: "dark" }] },
+      { name: "isFeatured", label: "On home page", type: "boolean", default: false },
+      { name: "isNew", label: "“New” badge", type: "boolean", default: false },
+      { ...active, label: "On sale" },
+      sort,
+    ],
+    columns: ["name", "category", "price", "oldPrice", "isFeatured", "isActive"],
+    searchFields: ["name", "title", "category"],
+    orderBy: contentOrder,
+    check: (d) => (d.downloadUrl && !/^https:\/\/\S+$/.test(String(d.downloadUrl)) ? "The download link must start with https://" : null),
+  },
+  {
+    key: "market-orders",
+    model: "marketOrder",
+    title: "Marketplace Orders",
+    singular: "Marketplace order",
+    group: "Marketplace",
+    icon: "order",
+    description: "Orders from the marketplace website. An order turns Paid by itself when Razorpay confirms the money.",
+    canCreate: false,
+    canDelete: false,
+    fields: [
+      { name: "orderNo", label: "Order no.", type: "text", readOnly: true },
+      { name: "name", label: "Customer", type: "text", readOnly: true },
+      { name: "email", label: "Email", type: "text", readOnly: true },
+      { name: "phone", label: "Phone", type: "text", readOnly: true },
+      { name: "company", label: "Company", type: "text", readOnly: true },
+      { name: "gstin", label: "GSTIN", type: "text", readOnly: true },
+      { name: "address", label: "Billing address", type: "textarea", readOnly: true },
+      { name: "country", label: "Country", type: "text", readOnly: true },
+      { name: "items", label: "Items", type: "json", readOnly: true },
+      { name: "subtotal", label: "Before GST", type: "int", readOnly: true },
+      { name: "tax", label: "GST", type: "int", readOnly: true },
+      { name: "total", label: "Total", type: "int", readOnly: true },
+      { name: "paidAt", label: "Paid on", type: "datetime", readOnly: true },
+      {
+        name: "paymentStatus",
+        label: "Payment",
+        type: "select",
+        required: true,
+        options: enumOpts("PENDING", "PAID", "REFUNDED"),
+        help: "Choose Paid yourself only for money received outside Razorpay: it shows the customer their download links. Choosing Refunded doesn't send money back; do that in Razorpay.",
+      },
+      { name: "status", label: "Progress", type: "select", required: true, options: enumOpts("NEW", "IN_PROGRESS", "COMPLETED", "CANCELLED") },
+      { name: "customerNote", label: "Message to the customer", type: "textarea", help: "Shown with the order on their account page, e.g. a licence key or setup update" },
+      { name: "note", label: "Internal note", type: "textarea" },
+    ],
+    columns: ["orderNo", "name", "total", "paymentStatus", "status", "createdAt"],
+    searchFields: ["orderNo", "name", "email", "phone"],
+    orderBy: [{ createdAt: "desc" }],
+  },
+  {
+    key: "market-customers",
+    model: "marketCustomer",
+    title: "Marketplace Customers",
+    singular: "Marketplace customer",
+    group: "Marketplace",
+    icon: "users",
+    description: "People with an account on the marketplace website. Passwords can't be seen here: customers reset their own by email.",
+    canCreate: false,
+    fields: [
+      { name: "firstName", label: "First name", type: "text", required: true },
+      { name: "lastName", label: "Last name", type: "text", required: true },
+      { name: "email", label: "Email (their login)", type: "text", readOnly: true },
+      { name: "countryCode", label: "Country code", type: "text", readOnly: true },
+      { name: "phone", label: "Phone", type: "text", required: true },
+      { name: "company", label: "Company", type: "text" },
+      { name: "country", label: "Country", type: "text", required: true },
+      { name: "newsletter", label: "Wants news and offers", type: "boolean" },
+      { name: "lastLoginAt", label: "Last login", type: "datetime", readOnly: true },
+      { name: "isActive", label: "Can log in", type: "boolean", default: true },
+    ],
+    columns: ["firstName", "lastName", "email", "phone", "country", "isActive", "createdAt"],
+    searchFields: ["firstName", "lastName", "email", "phone", "company"],
+    orderBy: [{ createdAt: "desc" }],
+  },
+  {
+    key: "market-plans",
+    model: "marketPlan",
+    title: "Installation Plans",
+    singular: "Installation plan",
+    group: "Marketplace",
+    icon: "service",
+    description: "Setup services sold with marketplace products and shown on its Installation page.",
+    fields: [
+      { name: "name", label: "Name", type: "text", required: true },
+      { name: "key", label: "Code", type: "text", slug: true, required: true, placeholder: "standard", help: "Short and unique. Don't change it later." },
+      { name: "price", label: "Price (₹, before GST)", type: "int", required: true, min: 1 },
+      { name: "oldPrice", label: "Crossed-out price (₹)", type: "int", default: 0, min: 0, help: "0 = none" },
+      { name: "note", label: "Best for", type: "text" },
+      { name: "support", label: "Support period", type: "text", default: "None", placeholder: "3 Months" },
+      { name: "features", label: "What's included", type: "list", required: true, help: "One per line. Use the same wording across plans so they line up in the comparison table." },
+      { ...active, label: "On sale" },
+      sort,
+    ],
+    columns: ["name", "price", "oldPrice", "support", "isActive", "sortOrder"],
+    searchFields: ["name"],
+    orderBy: contentOrder,
+  },
+  {
+    key: "market-reviews",
+    model: "marketReview",
+    title: "Marketplace Reviews",
+    singular: "Marketplace review",
+    group: "Marketplace",
+    icon: "star",
+    description: "Customer quotes on the marketplace home and product pages. Only publish real ones.",
+    fields: [
+      { name: "name", label: "Customer name", type: "text", required: true },
+      { name: "topic", label: "About", type: "text", placeholder: "Code Quality" },
+      { name: "text", label: "Review", type: "textarea", required: true },
+      { ...active, label: "Visible" },
+      sort,
+    ],
+    columns: ["name", "topic", "text", "isActive", "sortOrder"],
+    searchFields: ["name", "text"],
+    orderBy: contentOrder,
+  },
+  {
+    key: "market-faqs",
+    model: "marketFaq",
+    title: "Marketplace FAQs",
+    singular: "Marketplace FAQ",
+    group: "Marketplace",
+    icon: "faq",
+    description: "Questions on the marketplace FAQ page and home page.",
+    fields: [
+      { name: "question", label: "Question", type: "text", required: true },
+      { name: "answer", label: "Answer", type: "textarea", required: true },
+      { name: "showOnHome", label: "Also on the home page", type: "boolean", default: false },
+      { ...active, label: "Visible" },
+      sort,
+    ],
+    columns: ["question", "showOnHome", "isActive", "sortOrder"],
+    searchFields: ["question", "answer"],
+    orderBy: contentOrder,
+  },
+
   // ------------------------------------------------------------- Customers (data sent by the app)
   {
     key: "users",
@@ -563,7 +751,7 @@ export const RESOURCES: Resource[] = [
     singular: "Order",
     group: "Customers",
     icon: "order",
-    description: "Store orders placed in the app and on the website marketplace.",
+    description: "Herbalife store orders from the mobile app (and earlier ones from the website). App source-code orders are under Marketplace.",
     canCreate: false,
     fields: [
       { name: "orderNo", label: "Order no.", type: "text", readOnly: true },
@@ -793,9 +981,10 @@ export const RESOURCES: Resource[] = [
     singular: "Message",
     group: "Website",
     icon: "inbox",
-    description: "Messages sent from the website Contact page.",
+    description: "Messages sent from the Contact pages of the website and the marketplace.",
     canCreate: false,
     fields: [
+      { name: "source", label: "From", type: "select", readOnly: true, options: enumOpts("WEBSITE", "MARKETPLACE") },
       { name: "name", label: "Name", type: "text", readOnly: true },
       { name: "phone", label: "Phone", type: "text", readOnly: true },
       { name: "email", label: "Email", type: "text", readOnly: true },
@@ -804,7 +993,7 @@ export const RESOURCES: Resource[] = [
       { name: "status", label: "Status", type: "select", required: true, options: enumOpts("NEW", "READ", "REPLIED", "CLOSED") },
       { name: "note", label: "Internal note", type: "textarea" },
     ],
-    columns: ["name", "phone", "subject", "status", "createdAt"],
+    columns: ["name", "phone", "source", "subject", "status", "createdAt"],
     searchFields: ["name", "phone", "email", "subject"],
     orderBy: [{ createdAt: "desc" }],
   },
@@ -835,7 +1024,7 @@ export const RESOURCES: Resource[] = [
   },
 ]
 
-export const RESOURCE_GROUPS: ResourceGroup[] = ["Content", "Website", "Store", "Engagement", "Customers"]
+export const RESOURCE_GROUPS: ResourceGroup[] = ["Content", "Website", "Store", "Marketplace", "Engagement", "Customers"]
 
 export function getResource(key: string) {
   return RESOURCES.find((r) => r.key === key)

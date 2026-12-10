@@ -38,6 +38,7 @@ npm run dev                    # http://localhost:3000
 | `SESSION_SECRET` | Long random string (32+ chars) used to sign admin sessions. |
 | `APP_API_KEY` | Shared key the mobile app sends as `x-app-key`. Must match the app build. |
 | `PUBLIC_BASE_URL` | Public URL of this panel, e.g. `https://admin.example.com`. Used for image URLs sent to the app. Leave empty to use the request host. |
+| `MARKETPLACE_URL` | Marketplace site address, for password emails and payment returns (default `https://marketplace-bitsofwellness.vercel.app`). |
 | `UPLOAD_DIR` | Folder for uploaded images (default `./storage/uploads`). Back it up. |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | First super admin, created by `npm run db:seed` if it doesn't exist. |
 
@@ -87,6 +88,23 @@ All endpoints except `health` require the header `x-app-key: <APP_API_KEY>`.
 | POST | `/api/v1/requests` | `{ phone, type, subject }` | Call-back, WhatsApp, consultation, live class, health test |
 
 Images are served publicly from `/uploads/...`.
+
+### Marketplace (`/api/v1/market`)
+
+The app source-code shop (marketplace-bitsofwellness) keeps no data of its own. Its products, plans, reviews, FAQs,
+customers and orders are under **Marketplace** in the panel, and its contact details, GST and dollar rate under
+**Settings → Marketplace**. `npm run db:import-marketplace` loaded the original catalogue once.
+
+The app key ships inside the mobile app, so anything about one customer also needs their login token in `x-market-token`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/market` | Public catalogue and settings (never download links) |
+| POST | `/api/v1/market/auth/register`, `login`, `forgot`, `reset` | Customer accounts |
+| GET | `/api/v1/market/me` | Signed-in customer |
+| GET, POST | `/api/v1/market/orders` | List orders, place one (prices worked out here) |
+| GET | `/api/v1/market/orders/[orderNo]` | One order, checked with Razorpay; download links once paid |
+| POST | `/api/v1/market/orders/[orderNo]/pay` | Razorpay page for an unpaid order |
 
 > Login in the app is a static OTP flow (the code is generated on the phone), so these endpoints
 > identify users by phone number plus the shared app key. Add real OTP verification and per-user

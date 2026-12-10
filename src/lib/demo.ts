@@ -10,11 +10,11 @@ export const isDemo = (role: string) => role === "DEMO"
 const OPEN = new Set([
   "dietitians", "reviews", "transformations", "recipes", "stories", "feed", "onboarding", "tips", "products", "plans",
   "services", "spin-rewards", "notifications", "videos", "live-sessions", "assessment", "food-swaps", "food-items",
-  "blog-posts", "faqs",
+  "blog-posts", "faqs", "market-products", "market-plans", "market-reviews", "market-faqs",
 ])
 
-/** Members-only links, left out of open modules. */
-const PRIVATE_FIELDS: Record<string, string[]> = { videos: ["url"], "live-sessions": ["joinUrl"] }
+/** Members-only and paid-for links, left out of open modules. */
+const PRIVATE_FIELDS: Record<string, string[]> = { videos: ["url"], "live-sessions": ["joinUrl"], "market-products": ["downloadUrl"] }
 
 /** Customer modules: only these columns are sent; every other column shows as "Hidden". */
 const CUSTOMER: Record<string, string[]> = {
@@ -25,8 +25,10 @@ const CUSTOMER: Record<string, string[]> = {
   "spin-wins": ["label", "status", "expiresAt", "createdAt"],
   newsletter: ["isActive", "createdAt"],
   "blog-comments": ["postSlug", "status", "createdAt"],
-  "contact-messages": ["status", "createdAt"],
+  "contact-messages": ["source", "status", "createdAt"],
   "coach-applications": ["status", "createdAt"],
+  "market-orders": ["total", "paymentStatus", "status", "createdAt"],
+  "market-customers": ["country", "isActive", "createdAt"],
 }
 
 export const demoCanOpen = (key: string) => OPEN.has(key) || Object.hasOwn(CUSTOMER, key)

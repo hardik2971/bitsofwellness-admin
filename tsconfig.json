@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "prisma/import-website-content.ts"]
+  "exclude": ["node_modules", "prisma/import-website-content.ts", "prisma/import-marketplace.ts"]
 }
