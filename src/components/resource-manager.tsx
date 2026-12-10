@@ -310,7 +310,8 @@ export function ResourceManager({ resourceKey, viewOnly = false }: { resourceKey
       </Card>
 
       <Sheet open={sheetOpen} onOpenChange={(o) => !o && closeSheet()}>
-        <SheetContent className="w-full gap-0 sm:max-w-xl">
+        {/* A stray click outside must not throw away what was typed. */}
+        <SheetContent className="w-full gap-0 sm:max-w-xl" onInteractOutside={(e) => !viewOnly && e.preventDefault()}>
           <SheetHeader className="border-b">
             <SheetTitle>{viewOnly ? resource.singular : editing ? `Edit ${resource.singular.toLowerCase()}` : `New ${resource.singular.toLowerCase()}`}</SheetTitle>
             <SheetDescription>{editing ? rowLabel(editing) : resource.description}</SheetDescription>

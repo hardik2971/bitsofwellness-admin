@@ -16,6 +16,7 @@ function isBlank(v: unknown) {
 }
 
 function inRange(field: Field, n: number) {
+  if (Math.abs(n) > 2147483647) badRequest(`${field.label} is too big`)
   if (field.min !== undefined && n < field.min) badRequest(`${field.label} can't be less than ${field.min}`)
   if (field.max !== undefined && n > field.max) badRequest(`${field.label} can't be more than ${field.max}`)
   return n
