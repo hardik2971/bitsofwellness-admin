@@ -12,6 +12,8 @@ const body = z.object({
   planId: z.number().int().positive().optional(),
   orderId: z.number().int().positive().optional(),
   renewal: z.boolean().default(false),
+  // Move the running plan up to this higher plan now; the unused days count as credit.
+  upgrade: z.boolean().default(false),
   // Website only: the page Razorpay returns the customer to. The app leaves it out.
   returnUrl: z.string().max(500).optional(),
   source: z.enum(["APP", "WEBSITE"]).default("APP"),
@@ -30,7 +32,8 @@ export const POST = handle(async (req: Request) => {
       purpose: b.planId ? "PLAN" : "ORDER",
       planId: b.planId,
       orderId: b.orderId,
-      isRenewal: b.renewal,
+      isRenewal: b.renewal && !b.upgrade,
+      upgrade: Boolean(b.planId) && b.upgrade,
       name: b.name,
       phone: b.phone,
       email: b.email,

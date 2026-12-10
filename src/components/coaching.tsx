@@ -581,3 +581,90 @@ export function CoachProfileForm({ initial, exists }: { initial: CoachProfile; e
     </div>
   )
 }
+
+// ---------- Plan benefits ----------
+
+export type BenefitRow = { key: string; label: string; total: number; used: number; left: number; uses: { id: number; usedOn: string; note: string }[] }
+
+/** Tracked extras of the client's plan (body scale, blood tests...): staff tick them off as they're delivered. */
+export function PlanBenefits({ clientId, initial, today }: { clientId: number; initial: BenefitRow[]; today: string }) {
+  const [rows, setRows] = useState(initial)
+  const [adding, setAdding] = useState<string | null>(null)
+  const [usedOn, setUsedOn] = useState(today)
+  const [note, setNote] = useState("")
+  const [busy, setBusy] = useState(false)
+  const url = `/api/admin/coach/clients/${clientId}/benefits`
+
+  async function record(key: string) {
+    setBusy(true)
+    try {
+      const data = await send(url, "POST", { key, usedOn, note })
+      setRows(data.benefits)
+      setAdding(null)
+      setNote("")
+      toast.success("Recorded. The client has been notified.")
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function undo(useId: number) {
+    if (!confirm("Remove this entry?")) return
+    try {
+      const res = await fetch(`${url}?useId=${useId}`, { method: "DELETE" })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? "Could not remove it")
+      setRows(data.benefits)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {rows.map((b) => (
+        <div key={b.key} className="space-y-1.5 border-b pb-3 last:border-0 last:pb-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{b.label}</span>
+            <Badge variant="outline" className={b.left ? "" : "bg-muted"}>
+              {b.used} / {b.total}
+            </Badge>
+          </div>
+          {b.uses.map((u) => (
+            <p key={u.id} className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
+              <span>
+                {formatDate(`${u.usedOn}T00:00:00+05:30`, false)}
+                {u.note ? ` · ${u.note}` : ""}
+              </span>
+              <button type="button" className="hover:text-destructive underline" onClick={() => undo(u.id)}>
+                Undo
+              </button>
+            </p>
+          ))}
+          {adding === b.key ? (
+            <div className="space-y-1.5">
+              <Input type="date" value={usedOn} max={today} onChange={(e) => setUsedOn(e.target.value)} />
+              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional): lab, doctor, tracking no." maxLength={255} />
+              <div className="flex gap-2">
+                <Button size="sm" disabled={busy} onClick={() => record(b.key)}>
+                  Save
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setAdding(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            b.left > 0 && (
+              <Button size="sm" variant="outline" className="w-full" onClick={() => { setAdding(b.key); setUsedOn(today) }}>
+                Record one ({b.left} left)
+              </Button>
+            )
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}

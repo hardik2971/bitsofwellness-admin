@@ -11,6 +11,7 @@ import { logActivity } from "./crm"
 import { prisma } from "./db"
 import { buildInvoicePdf } from "./invoice"
 import { mailConfigured, sendMail } from "./mail"
+import { upgradeQuote } from "./plan-tiers"
 
 // ------------------------------------------------------------------ Razorpay
 
@@ -90,6 +91,8 @@ export type NewPayment = {
   description?: string
   amount?: number
   isRenewal?: boolean
+  /** Move the client's running plan up to this higher plan now, paying the price minus credit for unused days. */
+  upgrade?: boolean
   name: string
   phone: string
   email?: string
@@ -104,6 +107,17 @@ async function resolveItem(p: NewPayment) {
   if (p.purpose === "PLAN") {
     const plan = await prisma.plan.findFirst({ where: { id: p.planId ?? -1, isActive: true } })
     if (!plan) throw new HttpError(400, "That plan is no longer available")
+    if (p.upgrade) {
+      const user = await userForPhone(p.phone)
+      const q = await upgradeQuote(user.id, plan)
+      return {
+        description: `Upgrade to ${plan.durationLabel} ${plan.name}${q.credit ? ` (₹${q.credit} credit)` : ""}`.slice(0, 255),
+        amount: q.amount,
+        planId: plan.id,
+        upgradeFromId: q.from.id,
+        upgradeCredit: q.credit,
+      }
+    }
     return {
       description: `${p.isRenewal ? "Renewal: " : ""}${plan.durationLabel} ${plan.name}`.slice(0, 255),
       amount: p.amount && p.source === "ADMIN" ? p.amount : plan.price, // staff may give a discount
@@ -143,6 +157,8 @@ export async function createPaymentLink(p: NewPayment, returnUrl?: URL | null) {
       source: p.source,
       planId: "planId" in item ? item.planId : null,
       orderId: "orderId" in item ? item.orderId : null,
+      upgradeFromId: "upgradeFromId" in item ? item.upgradeFromId : null,
+      upgradeCredit: "upgradeCredit" in item ? item.upgradeCredit : 0,
       leadId: lead,
       userId: user.id,
       createdById: p.createdById ?? null,
@@ -204,6 +220,8 @@ export async function recordPayment(p: NewPayment & { method: string; reference?
       source: p.source,
       planId: "planId" in item ? item.planId : null,
       orderId: "orderId" in item ? item.orderId : null,
+      upgradeFromId: "upgradeFromId" in item ? item.upgradeFromId : null,
+      upgradeCredit: "upgradeCredit" in item ? item.upgradeCredit : 0,
       leadId: lead,
       userId: user.id,
       createdById: p.createdById ?? null,
@@ -278,12 +296,22 @@ export async function markPaid(
   if (payment.purpose === "PLAN" && payment.planId) {
     const plan = await prisma.plan.findUnique({ where: { id: payment.planId } })
     if (plan) {
-      // A renewal (or a second purchase while a plan is running) starts when the current one ends.
-      const current = await prisma.subscription.findFirst({
-        where: { phone: payment.phone, status: "ACTIVE", endDate: { gt: new Date() } },
-        orderBy: { endDate: "desc" },
-      })
-      const start = current?.endDate ?? new Date()
+      const now = new Date()
+      // An upgrade replaces the running plan (and anything queued after it) from today, if it's still running.
+      const replaced = payment.upgradeFromId
+        ? await prisma.subscription.findFirst({ where: { id: payment.upgradeFromId, status: "ACTIVE", OR: [{ endDate: null }, { endDate: { gt: now } }] } })
+        : null
+      const queued = replaced
+        ? await prisma.subscription.findMany({ where: { userId: replaced.userId, status: "ACTIVE", startDate: { gt: now }, id: { not: replaced.id } } })
+        : []
+      // Otherwise a renewal (or a second purchase while a plan is running) starts when the current one ends.
+      const current = replaced
+        ? null
+        : await prisma.subscription.findFirst({
+            where: { phone: payment.phone, status: "ACTIVE", endDate: { gt: now } },
+            orderBy: { endDate: "desc" },
+          })
+      const start = current?.endDate ?? now
       const months = planMonths(plan.durationLabel)
       const end = months ? new Date(new Date(start).setMonth(start.getMonth() + months)) : null
       const sub = await prisma.subscription.create({
@@ -291,12 +319,21 @@ export async function markPaid(
           userId: payment.userId,
           phone: payment.phone,
           planName: `${plan.durationLabel} ${plan.name}`,
-          price: payment.amount,
+          planId: plan.id,
+          tier: plan.tier,
+          price: payment.amount + payment.upgradeCredit,
           paymentMethod: methodLabel(payment.method, payment.reference),
           startDate: start,
           endDate: end,
         },
       })
+      if (replaced) {
+        const ids = [replaced.id, ...queued.map((q) => q.id)]
+        await prisma.subscription.update({ where: { id: replaced.id }, data: { status: "UPGRADED", endDate: now, upgradedToId: sub.id } })
+        await prisma.subscription.updateMany({ where: { id: { in: queued.map((q) => q.id) } }, data: { status: "UPGRADED", endDate: now, upgradedToId: sub.id } })
+        // Benefits already used carry over to the new plan.
+        await prisma.benefitUse.updateMany({ where: { subscriptionId: { in: ids } }, data: { subscriptionId: sub.id } })
+      }
       data.subscription = { connect: { id: sub.id } }
     }
   }

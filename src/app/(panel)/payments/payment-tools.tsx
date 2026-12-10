@@ -334,6 +334,7 @@ export function NewPayment({ plans, prefill, online }: { plans: Plan[]; prefill:
   const [amount, setAmount] = useState("")
   const [description, setDescription] = useState("")
   const [renewal, setRenewal] = useState(prefill?.renewal ?? false)
+  const [upgrade, setUpgrade] = useState(false)
   const [name, setName] = useState(prefill?.name ?? "")
   const [phone, setPhone] = useState(prefill?.phone ?? "")
   const [email, setEmail] = useState(prefill?.email ?? "")
@@ -363,7 +364,8 @@ export function NewPayment({ plans, prefill, online }: { plans: Plan[]; prefill:
         planId: purpose === "PLAN" ? Number(planId) : null,
         amount: amount ? Number(amount) : undefined,
         description: purpose === "OTHER" ? description : undefined,
-        isRenewal: purpose === "PLAN" && renewal,
+        isRenewal: purpose === "PLAN" && renewal && !upgrade,
+        upgrade: purpose === "PLAN" && upgrade,
         name,
         phone,
         email,
@@ -507,9 +509,15 @@ export function NewPayment({ plans, prefill, online }: { plans: Plan[]; prefill:
                       />
                       <p className="text-muted-foreground text-xs">Leave blank for the plan price, or enter a discounted price.</p>
                     </div>
-                    <label className="flex items-center gap-2 pt-6 text-sm">
-                      <Checkbox checked={renewal} onCheckedChange={(c) => setRenewal(c === true)} /> This is a renewal
-                    </label>
+                    <div className="space-y-2 pt-6 text-sm">
+                      <label className="flex items-center gap-2">
+                        <Checkbox checked={renewal && !upgrade} disabled={upgrade} onCheckedChange={(c) => setRenewal(c === true)} /> This is a renewal
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <Checkbox checked={upgrade} onCheckedChange={(c) => setUpgrade(c === true)} /> Upgrade from their current plan
+                      </label>
+                      {upgrade && <p className="text-muted-foreground text-xs">Starts today. The unused days of their plan are taken off the price automatically.</p>}
+                    </div>
                   </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-3">

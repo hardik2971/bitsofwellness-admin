@@ -50,6 +50,7 @@ export const GET = handle(async (req: Request) => {
       price: p.price,
       mrp: p.mrp,
       recommended: p.isRecommended,
+      tier: p.tier,
       features: Array.isArray(p.features) ? (p.features as unknown[]).map(String) : [],
     })),
     faqs: faqs.map((f) => ({ q: f.question, a: f.answer, category: f.category })),

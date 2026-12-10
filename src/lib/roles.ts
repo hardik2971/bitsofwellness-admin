@@ -164,6 +164,7 @@ export const PUSH_LINK_LABELS: Record<string, string> = {
   videos: "Bites TV",
   video: "A specific video",
   pro: "Plans (buy / renew)",
+  benefits: "My plan (benefits & upgrade)",
   notifications: "Notifications list",
   store: "Store",
 }

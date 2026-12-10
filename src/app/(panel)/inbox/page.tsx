@@ -2,12 +2,14 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { PageHeader } from "@/components/page-header"
+import { TierBadge } from "@/components/tier-badge"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { requireAdmin } from "@/lib/auth"
 import { clientScope, unreadByClient } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 import { formatDate } from "@/lib/format"
+import { byPriority, tiersByUser } from "@/lib/plan-tiers"
 import { canUseClients } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Chats" }
@@ -35,11 +37,15 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
     unreadByClient(session),
   ])
   const byId = new Map(messages.map((m) => [m.id, m]))
-  const threads = ids.map((id) => byId.get(id)!).filter(Boolean)
+  const recent = ids.map((id) => byId.get(id)!).filter(Boolean)
+  const tiers = await tiersByUser(recent.map((m) => m.userId))
+  // Unread chats from Elite, then Core clients come first; everything else stays newest first.
+  const waiting = byPriority(recent.filter((m) => (unread.get(m.userId) ?? 0) > 0), (m) => tiers.get(m.userId))
+  const threads = [...waiting, ...recent.filter((m) => !(unread.get(m.userId) ?? 0))]
 
   return (
     <>
-      <PageHeader title="Chats" description="Conversations with clients. New client messages show first; open one to reply." icon="comment" />
+      <PageHeader title="Chats" description="Conversations with clients. Unread chats come first, Elite and Core clients at the top; open one to reply." icon="comment" />
       <div className="mb-4 flex gap-2 text-sm">
         <Link href="/inbox" className={unreadOnly ? "text-muted-foreground hover:underline" : "font-semibold"}>
           All
@@ -58,6 +64,7 @@ export default async function InboxPage({ searchParams }: PageProps<"/inbox">) {
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2">
                   <span className={n ? "font-semibold" : "font-medium"}>{m.user.name || m.user.phone}</span>
+                  <TierBadge tier={tiers.get(m.userId)} />
                   {m.user.coach && <span className="text-muted-foreground text-xs">Coach: {m.user.coach.name}</span>}
                 </p>
                 <p className={`truncate text-sm ${n ? "text-foreground" : "text-muted-foreground"}`}>

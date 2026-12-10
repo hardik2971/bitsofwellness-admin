@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { PageHeader } from "@/components/page-header"
+import { TierBadge } from "@/components/tier-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -12,6 +13,7 @@ import { requireAdmin } from "@/lib/auth"
 import { assignableCoaches, clientScope, openRequestWhere, unreadByClient } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 import { formatDate } from "@/lib/format"
+import { byPriority, tiersByUser } from "@/lib/plan-tiers"
 import { canUseClients, seesAllClients } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Clients" }
@@ -35,27 +37,32 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
   else if (coach) and.push({ coachId: Number(coach) })
   if (show === "coached") and.push({ coachId: { not: null } })
   if (show === "paying") and.push({ subscriptions: { some: { status: "ACTIVE", OR: [{ endDate: null }, { endDate: { gt: now } }] } } })
+  if (show === "elite") and.push({ subscriptions: { some: { status: "ACTIVE", tier: "ELITE", startDate: { lte: now }, OR: [{ endDate: null }, { endDate: { gt: now } }] } } })
   if (show === "unreviewed") and.push({ mealLogs: { some: { reviewedAt: null } } })
   if (show === "unread") and.push({ chatMessages: { some: { fromUser: true, readAt: null } } })
   if (show === "requests") and.push({ requests: { some: openRequestWhere } })
   const where: Prisma.AppUserWhereInput = { AND: and }
 
-  const [clients, total, unread, coaches] = await Promise.all([
+  // Elite clients first, then Core, then everyone else (newest coached first within each).
+  const allIds = (await prisma.appUser.findMany({ where, orderBy: [{ coachSince: "desc" }, { id: "desc" }], select: { id: true } })).map((u) => u.id)
+  const tiers = await tiersByUser(allIds, now)
+  const pageIds = byPriority(allIds, (id) => tiers.get(id)).slice((page - 1) * PAGE, page * PAGE)
+  const total = allIds.length
+
+  const [rows, unread, coaches] = await Promise.all([
     prisma.appUser.findMany({
-      where,
-      orderBy: [{ coachSince: "desc" }, { id: "desc" }],
-      skip: (page - 1) * PAGE,
-      take: PAGE,
+      where: { id: { in: pageIds } },
       include: {
         coach: { select: { name: true } },
         subscriptions: { where: { status: "ACTIVE", OR: [{ endDate: null }, { endDate: { gt: now } }] }, orderBy: { startDate: "asc" }, take: 1 },
         _count: { select: { mealLogs: { where: { reviewedAt: null } }, requests: { where: openRequestWhere } } },
       },
     }),
-    prisma.appUser.count({ where }),
     unreadByClient(session),
     assignableCoaches(session),
   ])
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const clients = pageIds.map((id) => byId.get(id)!).filter(Boolean)
   const pages = Math.max(1, Math.ceil(total / PAGE))
   const qs = (patch: Record<string, string | number>) => new URLSearchParams({ q, coach, show, page: String(page), ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, String(v)])) }).toString()
 
@@ -63,6 +70,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
     ["all", "All"],
     ["coached", "With a coach"],
     ["paying", "Active plan"],
+    ["elite", "Elite"],
     ["unread", "Unread messages"],
     ["unreviewed", "Meals to review"],
     ["requests", "Open requests"],
@@ -72,7 +80,7 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
     <>
       <PageHeader
         title={session.role === "SUPER_ADMIN" || seesAllClients(session.role) ? "Clients" : "My Clients"}
-        description="Paying clients and their coaches. Open a client to chat, share a diet plan, review meals and handle requests."
+        description="Paying clients and their coaches. Elite and Core clients are listed first. Open a client to chat, share a diet plan, review meals and handle requests."
         icon="doctor"
       />
       <form className="mb-4 flex flex-wrap items-center gap-2" action="/clients">
@@ -126,9 +134,12 @@ export default async function ClientsPage({ searchParams }: PageProps<"/clients"
               return (
                 <TableRow key={c.id} className="relative">
                   <TableCell>
-                    <Link href={`/clients/${c.id}`} className="font-medium after:absolute after:inset-0 hover:underline">
-                      {c.name || "Unnamed"}
-                    </Link>
+                    <span className="flex items-center gap-1.5">
+                      <Link href={`/clients/${c.id}`} className="font-medium after:absolute after:inset-0 hover:underline">
+                        {c.name || "Unnamed"}
+                      </Link>
+                      <TierBadge tier={tiers.get(c.id)} />
+                    </span>
                     <p className="text-muted-foreground text-xs">{c.phone}</p>
                   </TableCell>
                   <TableCell>{c.coach?.name ?? <span className="text-muted-foreground">No coach</span>}</TableCell>

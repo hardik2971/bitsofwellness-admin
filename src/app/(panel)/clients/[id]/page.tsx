@@ -4,8 +4,9 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
-import { AssignCoach, ChatPanel, DietPlanEditor, MealReview, RequestCard } from "@/components/coaching"
+import { AssignCoach, ChatPanel, DietPlanEditor, MealReview, PlanBenefits, RequestCard } from "@/components/coaching"
 import { PageHeader } from "@/components/page-header"
+import { TierBadge } from "@/components/tier-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +15,7 @@ import { requireAdmin } from "@/lib/auth"
 import { assignableCoaches, clientScope, dayString, openRequestWhere, planMeals, todayIST } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
 import { formatDate } from "@/lib/format"
+import { benefitStatus, runningSubscription } from "@/lib/plan-tiers"
 import { canCoach, canUseClients, LEAD_ROLES, roleLabel } from "@/lib/roles"
 
 export const metadata: Metadata = { title: "Client" }
@@ -39,7 +41,8 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
   })
   if (!client) notFound()
 
-  const [messages, meals, plans, requests, coaches, staff, openCount] = await Promise.all([
+  const running = await runningSubscription(id, now)
+  const [messages, meals, plans, requests, coaches, staff, openCount, benefits] = await Promise.all([
     prisma.chatMessage.findMany({ where: { userId: id }, orderBy: { id: "desc" }, take: 200, include: { sender: { select: { name: true } } } }),
     prisma.mealLog.findMany({ where: { userId: id }, orderBy: [{ day: "desc" }, { createdAt: "desc" }], take: 120, include: { reviewedBy: { select: { name: true } } } }),
     prisma.dietPlan.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 10, include: { createdBy: { select: { name: true } } } }),
@@ -47,12 +50,13 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
     assignableCoaches(session),
     prisma.admin.findMany({ where: { isActive: true, role: { in: LEAD_ROLES } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }),
     prisma.request.count({ where: { userId: id, ...openRequestWhere } }),
+    benefitStatus(running),
   ])
   // Opening the chat tab marks the client's messages read.
   if (tab === "chat") await prisma.chatMessage.updateMany({ where: { userId: id, fromUser: true, readAt: null }, data: { readAt: now } })
 
   const active = plans.find((p) => p.isActive)
-  const sub = client.subscriptions.find((s) => s.status === "ACTIVE" && (!s.endDate || s.endDate > now))
+  const sub = running
   const toReview = meals.filter((m) => !m.reviewedAt).length
   const coachOptions = coaches.map((c) => ({ id: c.id, label: `${c.name} · ${roleLabel(c.role)}` }))
   const staffOptions = staff.map((s) => ({ id: s.id, label: `${s.name} · ${roleLabel(s.role)}` }))
@@ -86,6 +90,12 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
           <HugeiconsIcon icon={ArrowLeft01Icon} /> All clients
         </Link>
       </Button>
+      {sub && sub.tier !== "STARTER" && (
+        <div className="-mb-3 flex items-center gap-2 text-sm">
+          <TierBadge tier={sub.tier} />
+          <span className="text-muted-foreground">{sub.tier === "ELITE" ? "Top priority client: reply first." : "Priority client."}</span>
+        </div>
+      )}
       <PageHeader
         title={client.name || "Unnamed client"}
         description={sub ? `${sub.planName} · ${sub.pausedUntil && sub.pausedUntil > now ? `paused until ${formatDate(sub.pausedUntil, false)}` : sub.endDate ? `ends ${formatDate(sub.endDate, false)}` : "no end date"}` : "No active plan"}
@@ -94,6 +104,7 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
       />
 
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+        <div className="space-y-4">
         <Card className="h-fit">
           <CardHeader>
             <CardTitle>Profile</CardTitle>
@@ -112,6 +123,17 @@ export default async function ClientPage({ params, searchParams }: PageProps<"/c
             </Button>
           </CardContent>
         </Card>
+        {benefits.length > 0 && (
+          <Card className="h-fit">
+            <CardHeader>
+              <CardTitle>Plan benefits</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm">
+              <PlanBenefits clientId={client.id} initial={benefits} today={todayIST()} />
+            </CardContent>
+          </Card>
+        )}
+        </div>
 
         <Tabs defaultValue={tab}>
           <TabsList>

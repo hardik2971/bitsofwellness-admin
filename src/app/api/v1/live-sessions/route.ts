@@ -1,8 +1,8 @@
 import { handle } from "@/lib/api"
 import { absoluteUrl, assertAppKey } from "@/lib/app-api"
 import { optionalSessionUser } from "@/lib/app-session"
-import { activePlanWhere } from "@/lib/coaching"
 import { prisma } from "@/lib/db"
+import { tierAtLeast, userTier } from "@/lib/plan-tiers"
 
 const EARLY_JOIN_MS = 15 * 60_000
 
@@ -17,18 +17,17 @@ export const GET = handle(async (req: Request) => {
     orderBy: { startsAt: "asc" },
     take: 50,
   })
-  const member = user
-    ? (await prisma.subscription.count({
-        where: { userId: user.id, ...activePlanWhere(now) },
-      })) > 0
-    : false
+  const tier = await userTier(user?.id)
+  const member = tier !== null
+  const elite = tierAtLeast(tier, "ELITE")
 
   const sessions = rows
     .map((s) => {
       const end = s.startsAt.getTime() + s.durationMins * 60_000
       const isLive = s.startsAt <= now && end > now.getTime()
       const open = s.startsAt.getTime() - EARLY_JOIN_MS <= now.getTime() && end > now.getTime()
-      const canJoin = open && (!s.membersOnly || member)
+      const allowed = (!s.membersOnly || member) && (!s.eliteOnly || elite)
+      const canJoin = open && allowed
       return {
         id: s.id,
         title: s.title,
@@ -37,7 +36,9 @@ export const GET = handle(async (req: Request) => {
         image: absoluteUrl(req, s.image),
         startsAt: s.startsAt,
         durationMins: s.durationMins,
-        membersOnly: s.membersOnly,
+        membersOnly: s.membersOnly || s.eliteOnly,
+        eliteOnly: s.eliteOnly,
+        locked: !allowed,
         isLive,
         canJoin,
         joinUrl: canJoin ? s.joinUrl : null,

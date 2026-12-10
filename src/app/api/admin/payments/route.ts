@@ -13,6 +13,7 @@ const body = z.object({
   description: z.string().trim().max(255).optional(),
   amount: z.number().int().min(1).max(10_000_000).optional(),
   isRenewal: z.boolean().default(false),
+  upgrade: z.boolean().default(false),
   name: z.string().trim().max(100).default(""),
   phone: z.string().transform((v) => v.replace(/\D/g, "").replace(/^91(\d{10})$/, "$1")).pipe(z.string().regex(/^\d{6,15}$/, "must be 6-15 digits")),
   email: z.union([z.email().max(191), z.literal("")]).default(""),

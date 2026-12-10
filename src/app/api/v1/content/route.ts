@@ -58,7 +58,7 @@ export const GET = handle(async (req: Request) => {
         description: p.description, rating: p.rating, isFeatured: p.isFeatured,
       })),
       plans: plans.map((p) => ({
-        id: p.id, durationLabel: p.durationLabel, name: p.name, price: p.price, mrp: p.mrp, features: p.features, isRecommended: p.isRecommended,
+        id: p.id, durationLabel: p.durationLabel, name: p.name, price: p.price, mrp: p.mrp, features: p.features, isRecommended: p.isRecommended, tier: p.tier,
       })),
       notifications: notifications.map((n) => ({ id: n.id, type: n.type, title: n.title, body: n.body, publishedAt: n.publishedAt })),
       foodSwaps: foodSwaps.map((s) => ({ id: s.id, fromName: s.fromName, fromKcal: s.fromKcal, toName: s.toName, toKcal: s.toKcal })),

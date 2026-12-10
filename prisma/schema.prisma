@@ -44,6 +44,7 @@ model Admin {
   mealReviews      MealLog[]
   assignedRequests Request[]      @relation("RequestAssignee")
   pushCampaigns    PushCampaign[]
+  benefitUses      BenefitUse[]
 
   @@index([managerId])
 }
@@ -180,6 +181,7 @@ model AppUser {
   weightLogs       WeightLog[]
   orders           Order[]
   subscriptions    Subscription[]
+  benefitUses      BenefitUse[]
   requests         Request[]
   dailyLogs        DailyLog[]
   spinWins         SpinWin[]
@@ -272,7 +274,30 @@ model Subscription {
   payments      Payment[]
   pausedFrom    DateTime?
   pausedUntil   DateTime?
+  planId        Int?
+  tier          PlanTier           @default(STARTER)
+  /// Set when the client upgraded out of this plan: the unused days became credit.
+  upgradedToId  Int?
+  benefitUses   BenefitUse[]
 
+  @@index([userId])
+}
+
+/// One use of a tracked plan benefit (a blood test done, the body scale shipped...).
+model BenefitUse {
+  id             Int          @id @default(autoincrement())
+  subscriptionId Int
+  userId         Int
+  key            String       @db.VarChar(40)
+  note           String       @default("") @db.VarChar(255)
+  usedOn         DateTime     @db.Date
+  recordedById   Int?
+  createdAt      DateTime     @default(now())
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  user           AppUser      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recordedBy     Admin?       @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([subscriptionId, key])
   @@index([userId])
 }
 
@@ -280,6 +305,7 @@ enum SubscriptionStatus {
   ACTIVE
   EXPIRED
   CANCELLED
+  UPGRADED
 }
 
 /// Call-backs, WhatsApp chats, consultation bookings, live-class joins and health-test bookings.
@@ -500,17 +526,27 @@ model Product {
 }
 
 model Plan {
-  id            Int      @id @default(autoincrement())
-  durationLabel String
-  name          String
-  price         Int
-  mrp           Int
-  features      Json
-  isRecommended Boolean  @default(false)
-  isActive      Boolean  @default(true)
-  sortOrder     Int      @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id              Int      @id @default(autoincrement())
+  durationLabel   String
+  name            String
+  price           Int
+  mrp             Int
+  features        Json
+  isRecommended   Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  tier            PlanTier @default(STARTER)
+  /// Benefits staff tick off per client, e.g. [{"key":"blood-test","label":"Blood test","total":4}]
+  trackedBenefits Json?
+}
+
+/// Higher tiers get priority with coaches and can open tier-only content.
+enum PlanTier {
+  STARTER
+  CORE
+  ELITE
 }
 
 model Notification {
@@ -705,6 +741,9 @@ model Payment {
   status           PaymentStatus @default(PENDING)
   method           String        @default("RAZORPAY") // RAZORPAY, CASH, UPI, BANK, CARD
   isRenewal        Boolean       @default(false)
+  /// Upgrade payments: the running plan being replaced and the credit given for its unused days.
+  upgradeFromId    Int?
+  upgradeCredit    Int           @default(0)
   name             String        @default("")
   phone            String        @db.VarChar(20)
   email            String        @default("")
@@ -835,6 +874,7 @@ model LiveSession {
   durationMins Int      @default(45)
   joinUrl      String   @db.VarChar(500)
   membersOnly  Boolean  @default(false)
+  eliteOnly    Boolean  @default(false)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -853,6 +893,7 @@ model Video {
   thumbnail     String   @default("") @db.VarChar(500)
   durationLabel String   @default("") @db.VarChar(10)
   membersOnly   Boolean  @default(false)
+  eliteOnly     Boolean  @default(false)
   isFeatured    Boolean  @default(false)
   isActive      Boolean  @default(true)
   sortOrder     Int      @default(0)
